@@ -4,7 +4,9 @@ from pathlib import Path
 
 import pygame
 
+import bronie_grafika
 from animacje import Animator, Efekty, Malarz
+from bronie import Bronie
 from dzwieki import Dzwieki
 from ksztalty import kat, obroc, wierzcholki, zwykly
 from menu import EDYTUJ, GRAJ, MAPA, WYJSCIE, Mapy, Menu, Ustawienia, rysuj_wynik
@@ -23,7 +25,7 @@ KLAWISZE = [
     (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP, pygame.K_DOWN, pygame.K_COMMA),
 ]
 LICZBA_GRACZY = len(KLAWISZE)
-PRZYCISK_SKOKU, PRZYCISK_CIOSU = 0, 2
+PRZYCISK_SKOKU, PRZYCISK_CIOSU, PRZYCISK_MENU = 0, 2, 7
 PRZERWA_PO_RUNDZIE = 3  # sekundy
 MARTWA_STREFA = 0.25
 CZAS_PODPOWIEDZI = 12
@@ -34,8 +36,8 @@ ZWOLNIENIE = 0.2  # tempo gry po wciśnięciu F2
 GLOSNE_LADOWANIE = 150  # prędkość spadania, od której słychać lądowanie
 
 PODPOWIEDZ_GRY = (
-    "G1: A D W, S kucanie, C cios    "
-    "G2: strzałki, przecinek cios    "
+    "G1: A D W, S kucanie, C cios/broń    "
+    "G2: strzałki, przecinek cios/broń    "
     "Tab: platformy    M: dźwięk    F2: zwolnij    F11: ekran    Esc: menu"
 )
 PODPOWIEDZ_EDYTORA = (
@@ -115,6 +117,7 @@ class Gra:
         self.efekty = Efekty()
         self.malarz = Malarz()
         self.animatory = [Animator(self.efekty) for _ in self.gracze]
+        self.bronie = Bronie()
         self.zwolnione = False
         if od_razu:
             self.zacznij_mecz()
@@ -166,6 +169,7 @@ class Gra:
             gracz.zycie = MAKS_ZYCIE
             gracz.wstaw(self.platformy)
             gracz.zwrot = 1 if gracz.cialo.centerx < SZEROKOSC / 2 else -1
+        self.bronie.nowa_runda()
         for anim, gracz in zip(self.animatory, self.gracze):
             anim.resetuj(gracz)
         self.dzwieki.graj("runda")
@@ -222,6 +226,8 @@ class Gra:
                         gracz.skocz()
                     elif z.key == cios:
                         gracz.uderz()
+        elif z.type == pygame.JOYBUTTONDOWN and z.button == PRZYCISK_MENU:
+            self.wroc_do_menu()
         elif z.type == pygame.JOYBUTTONDOWN and not self.edycja and not self.koniec:
             for gracz, pad in zip(self.gracze, self.pady):
                 if pad.get_instance_id() != z.instance_id:
@@ -288,6 +294,9 @@ class Gra:
             )
             if gracz.zycie > 0 and (dzwiek := dzwiek_ruchu(gracz, przed_krokiem)):
                 self.dzwieki.graj(dzwiek)
+        # Bronie przed pięściami, bo zabierają uzbrojonym zwykły cios.
+        zdarzenia = self.bronie.krok(self.gracze, self.platformy, walka=not self.koniec)
+        trafienia_bronia = self.obsluz_bronie(zdarzenia)
         przed = [g.zycie for g in self.gracze]
         bijacy = [i for i, g in enumerate(self.gracze) if g.chce_uderzyc]
         rozstrzygnij_ciosy(self.gracze, self.platformy)
@@ -298,22 +307,35 @@ class Gra:
         if not self.koniec:
             self.sprawdz_koniec()
         # Przy trafieniu najpierw dolatuje cios, a dopiero potem trafiony odlatuje.
-        self.animuj(stop=bool(trafieni))
+        self.animuj(stop=bool(trafieni or trafienia_bronia))
         for i in trafieni:
-            self.pokaz_trafienie(i)
+            mocne = self.animatory[1 - i].mocny_cios()
+            self.dzwieki.graj("mocne_trafienie" if mocne else "trafienie")
+            self.pokaz_trafienie(i, mocne)
+        for z in trafienia_bronia:
+            self.pokaz_trafienie(z.cel, mocne=True)
+
+    def obsluz_bronie(self, zdarzenia):
+        """Dźwięki i odpryski broni; zwraca same trafienia."""
+        # Ten sam dźwięk dwa razy w jednym kroku byłby tylko głośniejszy.
+        for dzwiek in {z.dzwiek for z in zdarzenia if z.dzwiek}:
+            self.dzwieki.graj(dzwiek)
+        for z in zdarzenia:
+            if z.typ == "odprysk":
+                self.efekty.pyl(z.x, z.y, 5, -z.kierunek)
+        return [z for z in zdarzenia if z.typ == "trafienie"]
 
     def animuj(self, stop=False):
         przeszkody = zawiniete(self.platformy)
         a, b = (g.cialo for g in self.gracze)
         blisko = abs(a.centerx - b.centerx) < 170 and abs(a.centery - b.centery) < 60
         for gracz, anim in zip(self.gracze, self.animatory):
+            anim.bron = self.bronie.bron(gracz)
             anim.krok(gracz, przeszkody, blisko and not self.koniec, stop)
 
-    def pokaz_trafienie(self, numer):
+    def pokaz_trafienie(self, numer, mocne):
         cel, anim = self.gracze[numer], self.animatory[numer]
-        mocne = self.animatory[1 - numer].mocny_cios()
         anim.oberwie_mocno = mocne
-        self.dzwieki.graj("mocne_trafienie" if mocne else "trafienie")
         kierunek = 1 if cel.odrzut > 0 else -1
         self.efekty.trafienie(
             cel.cialo.centerx - kierunek * 8, cel.cialo.top + (14 if cel.kuca else 24), kierunek, mocne
@@ -346,9 +368,11 @@ class Gra:
             else:
                 rysuj_platforme(self.ekran, p)
         if not self.edycja:
+            bronie_grafika.rysuj_lezace(self.ekran, self.bronie, self.czas)
             for gracz, anim in zip(self.gracze, self.animatory):
                 self.malarz.rysuj(self.ekran, anim, gracz.kolor, TLO, alfa)
                 self.rysuj_zycie(gracz)
+            bronie_grafika.rysuj_pociski(self.ekran, self.bronie)
             self.efekty.rysuj(self.ekran)
             rysuj_wynik(self.ekran, self.menu.mecz, self.menu.kolory())
             if self.koniec:

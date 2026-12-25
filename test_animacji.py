@@ -16,6 +16,10 @@ from animacje import (
     BIEG_CYKL, CIOSY, KONIEC_CIOSU, S_STOPA_L, S_STOPA_P, STOI, Animator, BezwladneCialo,
     Efekty, poza_biegu, szkielet,
 )
+from bronie import (
+    MIECZ, PISTOLET, RODZAJE, WLOCZNIA, Bronie, Trzymana, obszar_ataku, wysokosc_ataku,
+)
+from bronie_grafika import DLUGOSC
 from ksztalty import ELIPSA, Platforma, wypchniecie, zakres_y
 from gra import Gra
 from swiat import SZEROKOSC, Patyczak
@@ -31,6 +35,7 @@ class TestAnimacji(unittest.TestCase):
         self.a, self.b = self.gra.gracze
         self.a.cialo.midbottom, self.b.cialo.midbottom = (400, 600), (445, 600)
         self.a.zwrot, self.b.zwrot = 1, -1
+        self.gra.bronie.los.seed(3)
         self.ruch = [0, 0]
         self.gra.ruch_gracza = lambda numer, _: self.ruch[numer]
         self.anim_a, self.anim_b = self.gra.animatory
@@ -118,6 +123,132 @@ class TestAnimacji(unittest.TestCase):
                         f"{anim.stan}, krok {i}, obrót {anim.obrot:.2f}, bok {anim.kat_boku:.2f}"
                     )
         self.assertLess(najwiecej, 22, rekord)
+
+
+class TestBroni(unittest.TestCase):
+    """Jeden patyczak z bronią, kroki w tej samej kolejności co w grze."""
+
+    def setUp(self):
+        self.podloga = [pygame.Rect(0, 600, SZEROKOSC, 40)]
+        self.g = Patyczak(0, "red")
+        self.g.cialo.midbottom = 400, 600
+        self.g.zwrot = 1
+        self.efekty = Efekty()
+        self.anim = Animator(self.efekty)
+        self.anim.resetuj(self.g)
+        self.bronie = Bronie(random.Random(1))
+
+    def daj(self, rodzaj, zostalo=None):
+        self.trzymana = Trzymana(rodzaj, zostalo or RODZAJE[rodzaj].uzycia)
+        self.bronie.trzymane[0] = self.trzymana
+        self.kroki(60)
+
+    def krok(self, vx=0, kuca=False, stop=False):
+        self.g.krok(vx, self.podloga, kuca)
+        self.bronie.krok([self.g], self.podloga)
+        self.anim.bron = self.bronie.bron(self.g)
+        self.anim.krok(self.g, self.podloga, stop=stop)
+
+    def kroki(self, ile, **jak):
+        for _ in range(ile):
+            self.krok(**jak)
+
+    def czubek(self):
+        x, y = self.anim._czubek(DLUGOSC[self.anim.rodzaj_broni])
+        return self.anim.baza[0] + x, self.anim.baza[1] + y
+
+    def test_czubek_siega_tam_gdzie_trafia(self):
+        for rodzaj in (MIECZ, WLOCZNIA):
+            for kuca in (False, True):
+                for zwrot in (1, -1):
+                    with self.subTest(rodzaj=rodzaj, kuca=kuca, zwrot=zwrot):
+                        self.setUp()
+                        self.g.zwrot = zwrot
+                        self.daj(rodzaj)
+                        self.kroki(40, kuca=kuca)
+                        self.g.uderz()
+                        najdalej = 0, 0
+                        for _ in range(40):
+                            self.krok(kuca=kuca)
+                            if self.trzymana.faza()[0] == "cios":
+                                x, y = self.czubek()
+                                najdalej = max(najdalej, ((x - self.g.cialo.centerx) * zwrot, y))
+                        obszar = obszar_ataku(self.g, zwrot, RODZAJE[rodzaj].zasieg)
+                        self.assertAlmostEqual(najdalej[0], obszar.w, delta=6)
+                        self.assertAlmostEqual(najdalej[1], wysokosc_ataku(self.g), delta=6)
+
+    def test_miecz_w_kucki_nie_wchodzi_w_podloge(self):
+        self.daj(MIECZ)
+        self.kroki(40, kuca=True)
+        for _ in range(3):
+            self.g.uderz()
+            for _ in range(60):
+                self.krok(kuca=True)
+                self.assertLess(self.czubek()[1], 602)
+
+    def test_pokonany_upuszcza_bron(self):
+        self.daj(WLOCZNIA)
+        while self.g.zycie > 0:
+            self.g.oberwij(1)
+        self.krok()
+        self.assertIsNotNone(self.anim.cialo)
+        self.assertFalse(self.anim.widac_bron)
+        self.assertEqual(self.anim.upuszczona.rodzaj, WLOCZNIA)
+        self.kroki(60)
+        self.assertLessEqual(self.anim.upuszczona.y, 600)
+        self.kroki(200)
+        self.assertIsNone(self.anim.upuszczona)
+
+    def test_zuzyta_wlocznia_peka_w_ciosie_i_wracaja_piesci(self):
+        self.daj(WLOCZNIA)
+        self.g.uderz()
+        while self.trzymana.faza()[0] != "cios":
+            self.krok()
+        del self.bronie.trzymane[0]
+        self.krok(stop=True)
+        self.assertTrue(self.anim.widac_bron)  # cios jeszcze dolatuje do celu
+        self.kroki(10)
+        self.assertFalse(self.anim.widac_bron)
+        self.assertTrue(any(c[0] == "odlamek" for c in self.efekty.czastki))
+        self.kroki(80)
+        self.assertIsNone(self.anim.rodzaj_broni)
+        self.g.uderz()
+        self.krok()
+        # Pięści rozstrzyga gra; animacja rusza od wyzerowania od_ciosu.
+        self.g.od_ciosu = 0.0
+        self.anim.krok(self.g, self.podloga)
+        self.assertIsNotNone(self.anim.cios)
+
+    def test_pusty_pistolet_wypada_po_ostatnim_strzale(self):
+        self.daj(PISTOLET, 1)
+        self.g.uderz()
+        self.krok()
+        self.assertTrue(self.anim.widac_bron)
+        self.kroki(80)
+        self.assertIsNone(self.anim.rodzaj_broni)
+        self.assertEqual(self.anim.upuszczona.rodzaj, PISTOLET)
+
+    def test_nowa_runda_czysci_bron(self):
+        self.daj(MIECZ)
+        self.anim.bron = None
+        self.anim.resetuj(self.g)
+        self.assertFalse(self.anim.widac_bron)
+        self.assertIsNone(self.anim.upuszczona)
+
+    def test_losowe_ruchy_z_bronia_sa_plynne(self):
+        random.seed(5)
+        vx, kuca = 0, False
+        for i in range(6000):
+            if i % 300 == 0:
+                rodzaj = random.choice(list(RODZAJE))
+                self.trzymana = self.bronie.trzymane[0] = Trzymana(rodzaj, 3)
+            if i % 25 == 0:
+                vx, kuca = random.choice((-1, 0, 1)), random.random() < 0.2
+                if random.random() < 0.7:
+                    random.choice((self.g.skocz, self.g.uderz))()
+            self.krok(vx=vx, kuca=kuca)
+            skok = max(math.dist(p, q) for p, q in zip(self.anim.stawy, self.anim.p_stawy))
+            self.assertLess(skok, 22, f"{self.anim.stan}, krok {i}")
 
 
 class TestNaKsztaltach(unittest.TestCase):

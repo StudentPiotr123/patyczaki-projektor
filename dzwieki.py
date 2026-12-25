@@ -159,6 +159,35 @@ def _wlocznia():
     )
 
 
+def _miecz():
+    return zloz(
+        (0, 1, szum(0.17, 2500, 8000, 6, 11, 0.4)),
+        (0.05, 0.3, ton(0.22, 1870, zanik=5)),
+        (0.05, 0.2, ton(0.18, 3110, zanik=6)),
+        szczyt=0.36,
+    )
+
+
+def _podniesienie():
+    barwa = (1, 0.3, 0.1)
+    return zloz(
+        (0, 0.8, ton(0.12, 587.33, zanik=4, alikwoty=barwa)),
+        (0.07, 1, ton(0.24, 880, zanik=4.5, alikwoty=barwa)),
+        szczyt=0.32,
+    )
+
+
+def _pekniecie():
+    return zloz(
+        (0, 1, szum(0.05, 8000, 3000, 5, 12)),
+        (0.05, 0.7, szum(0.08, 5000, 1500, 5, 13)),
+        (0, 0.6, ton(0.12, 300, 110, 5)),
+        (0.13, 0.3, ton(0.12, 1450, 1300, 6)),
+        (0.21, 0.2, ton(0.1, 1900, 1750, 6)),
+        szczyt=0.45,
+    )
+
+
 def _muzyka():
     """Osiem taktów w a-moll: bas, cichy rytm i rzadka melodia."""
     osemka = 5906  # próbek, czyli ok. 112 uderzeń na minutę
@@ -205,6 +234,9 @@ PRZEPISY = {
     "klik": _klik,
     "strzal": _strzal,
     "wlocznia": _wlocznia,
+    "miecz": _miecz,
+    "podniesienie": _podniesienie,
+    "pekniecie": _pekniecie,
 }
 NAZWY = tuple(PRZEPISY)
 MUZYKA = "muzyka"

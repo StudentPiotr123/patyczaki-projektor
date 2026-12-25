@@ -10,6 +10,10 @@ import random
 
 import pygame
 
+from bronie import (
+    MIECZ, PISTOLET, RODZAJE, WLOCZNIA, WYSOKOSC_ATAKU, WYSOKOSC_ATAKU_KUCAJAC,
+)
+from bronie_grafika import DLUGOSC, SIEGA, rysuj_bron, rysuj_licznik, wklej_bron
 from ksztalty import koliduje, obwiednia, wypchniecie, zakres_y, zwykly
 from swiat import KROK, PREDKOSC, PREDKOSC_SKOKU, SZEROKOSC, WYSOKOSC, PRZESUNIECIA
 
@@ -234,6 +238,111 @@ def poza_biegu(faza, tempo):
     )
 
 
+# --- Broń w ręce -----------------------------------------------------------
+# Ta sama lista stawów co w pozie, a na końcu 13. liczba: kąt broni względem ciała
+# (0 = przed siebie, ujemny = czubkiem w górę).
+
+KAT_BRONI = 12
+
+# Gdzie trzymana jest broń w spoczynku: dłoń P względem barków i kąt broni.
+TRZYMANIE = {
+    MIECZ: {
+        "stoi": (11, 7, -0.95), "bieg": (4, 10, -2.35), "powietrze": (14, -4, -1.25),
+        "kuca": (13, 3, -0.55), "wygrana": (7, -22, -1.5),
+    },
+    WLOCZNIA: {
+        "stoi": (11, 9, -0.5), "bieg": (10, 10, -0.2), "powietrze": (13, 2, -0.55),
+        "kuca": (13, 3, -0.3), "wygrana": (9, -18, -1.45),
+    },
+    PISTOLET: {
+        "stoi": (17, 3, 0.1), "bieg": (15, 3, -0.15), "powietrze": (19, 0, 0.0),
+        "kuca": (15, 0, -0.05), "wygrana": (7, -22, -1.5),
+    },
+}
+CHWYT_WLOCZNI = 12  # druga dłoń trzyma drzewce tyle za pierwszą
+WYPAD = poza((4, -22), 0.32, -0.2, (0, 0), (-9, 8), (17, 0), (-13, 0))
+STRZAL = poza((-1, -23.5), 0.05, 0, (0, 0), (0, 0), (12, 0), (-12, 0))
+DOLOT = 0.035  # tyle po zamachu broń jest już w pełnym zasięgu
+
+
+def barki(p):
+    return p[0] + TULOW * math.sin(p[2]), p[1] - TULOW * math.cos(p[2])
+
+
+def czas_uderzenia(rodzaj):
+    return RODZAJE[rodzaj].zamach + DOLOT
+
+
+def czas_calego_ataku(rodzaj):
+    r = RODZAJE[rodzaj]
+    return r.zamach + r.cios + r.powrot
+
+
+def ruch_broni(rodzaj, z_dolu, t, spoczynek, zasieg, nisko=False):
+    """Dłoń i kąt broni w chwili t ataku.
+
+    zasieg to dłoń, przy której koniec poziomej broni jest dokładnie tam,
+    gdzie bronie.py szuka trafienia.
+    """
+    r = RODZAJE[rodzaj]
+    zx, zy = zasieg
+    koniec = czas_calego_ataku(rodzaj)
+    if rodzaj == PISTOLET:
+        klucze = [(0, (zx, zy, 0)), (0.045, (zx - 7, zy - 5, -0.6)),
+                  (0.16, (zx - 2, zy - 1, -0.1)), (koniec, spoczynek)]
+    elif rodzaj == WLOCZNIA:
+        klucze = [(0, spoczynek), (r.zamach, (-5, zy, 0)), (r.zamach + DOLOT, (zx, zy, 0)),
+                  (r.zamach + r.cios, (zx, zy, 0)), (koniec, spoczynek)]
+    else:
+        k = -1 if z_dolu else 1
+        klucze = [(0, spoczynek), (r.zamach, (-6, zy - 13 * k, -2.3 * k)),
+                  (r.zamach + DOLOT, (zx, zy, 0)),
+                  (r.zamach + r.cios, (zx - 5, zy + (2 if nisko else 9) * k, (0.3 if nisko else 0.9) * k)), (koniec, spoczynek)]
+    for (t1, a), (t2, b) in zip(klucze, klucze[1:]):
+        if t < t2:
+            return mieszaj_pozy(a, b, gladko((t - t1) / (t2 - t1)))
+    return list(spoczynek)
+
+
+class Upuszczona:
+    """Broń, która wypadła z ręki: spada, odbija się i ciemnieje. Nie da się jej podnieść."""
+
+    ZYCIE = 1.3
+
+    def __init__(self, rodzaj, x, y, kat, vx, vy):
+        self.rodzaj, self.x, self.y, self.kat = rodzaj, x, y, kat
+        self.vx, self.vy = vx, vy
+        self.obrot = 9 if vx > 0 else -9
+        self.wiek = 0.0
+
+    def krok(self, przeszkody):
+        self.wiek += KROK
+        self.vy = min(self.vy + 1700 * KROK, 900)
+        for os_x in (True, False):
+            stare = self.x, self.y
+            if os_x:
+                self.x += self.vx * KROK
+            else:
+                self.y += self.vy * KROK
+            miejsce = pygame.FRect(self.x - 3, self.y - 3, 6, 6)
+            if any(koliduje(miejsce, p) for p in przeszkody):
+                self.x, self.y = stare
+                if os_x:
+                    self.vx *= -0.3
+                else:
+                    self.vy *= -0.3
+                    self.vx *= 0.6
+                    self.obrot *= 0.5
+        self.kat += self.obrot * KROK
+        self.x %= SZEROKOSC
+        self.y %= WYSOKOSC
+
+    def rysuj(self, ekran):
+        jasnosc = 0.6 * (1 - self.wiek / self.ZYCIE)
+        if jasnosc > 0.05:
+            wklej_bron(ekran, self.rodzaj, self.x, self.y, self.kat, 1.0, jasnosc)
+
+
 def szkielet(p, obrot=0.0, srodek=-28.0, bok=1.0):
     """Zamienia pozę na położenia stawów; bok od -1 do 1 to zwrot postaci."""
     biodra = (p[0], p[1])
@@ -292,10 +401,10 @@ class Animator:
         zwrot = g.zwrot if g else 1
         self.czas = random.random() * 5
         self.stan = "stoi"
-        self.wynik = list(STOI)
-        self.predkosci = [0.0] * 12
-        self.roznica = [0.0] * 12  # zanikająca różnica po zmianie ruchu
-        self.roznica_v = [0.0] * 12
+        self.wynik = [*STOI, 0.0]
+        self.predkosci = [0.0] * 13
+        self.roznica = [0.0] * 13  # zanikająca różnica po zmianie ruchu
+        self.roznica_v = [0.0] * 13
         self.sztywnosc = 22.0
         self.kat_boku = 0.0 if zwrot > 0 else math.pi
         self.faza = self.tempo = 0.0
@@ -329,6 +438,133 @@ class Animator:
         self.baza = self.p_baza = g.cialo.midbottom if g else (0, 0)
         self.stawy = szkielet(self.wynik, bok=zwrot)
         self.p_stawy = self.stawy
+        self.bron = None  # Trzymana z bronie.py; gra ustawia to przed każdym krokiem
+        self.rodzaj_broni = None  # co widać w ręce albo czym kończy się atak
+        self.czas_ataku = None
+        self.p_faza = None  # czas ataku według zasad, bez zatrzymań
+        self.nr_ataku = 0
+        self.z_dolu = False  # cięcia mieczem idą na przemian z góry i z dołu
+        self.pekla = False  # zużyta w trakcie ciosu, ruch jeszcze się kończy
+        self.widac_bron = False
+        self.wyciagniecie = 1.0  # broń po podniesieniu szybko rośnie w dłoni
+        self.wysokosc_licznika = 64.0
+        self.upuszczona = None
+        self.smuga_broni = []
+        self.kat_broni = self.p_kat_broni = 0.0
+        self.bok = self.p_bok = float(zwrot)
+
+    def _czubek(self, od_uchwytu):
+        """Punkt na broni w tym samym układzie co stawy."""
+        x, y = self.stawy[S_DLON_P]
+        return (x + od_uchwytu * math.cos(self.kat_broni) * self.bok,
+                y + od_uchwytu * math.sin(self.kat_broni))
+
+    def _upusc_bron(self, vx, vy):
+        if self.rodzaj_broni and self.widac_bron:
+            x, y = self.stawy[S_DLON_P]
+            kat = self.kat_broni if self.bok > 0 else math.pi - self.kat_broni
+            self.upuszczona = Upuszczona(
+                self.rodzaj_broni, self.baza[0] + x, self.baza[1] + y, kat, vx, vy)
+        self._odloz_bron()
+
+    def _odloz_bron(self):
+        self.rodzaj_broni = self.czas_ataku = self.p_faza = None
+        self.pekla = self.widac_bron = False
+
+    def _sledz_bron(self, stop):
+        """Uzgadnia broń w ręce i czas ataku z zasadami."""
+        b = self.bron
+        if b is None:
+            if self.rodzaj_broni and not self.pekla:
+                if self.rodzaj_broni == PISTOLET or self.czas_ataku is None:
+                    self._upusc_bron(-60 * self.bok, -220)
+                else:
+                    self.pekla = True
+            if self.pekla:
+                self._posun_atak(self.czas_ataku + KROK, stop)
+                if self.widac_bron and self.czas_ataku >= czas_uderzenia(self.rodzaj_broni):
+                    self._rozprysnij()
+                if self.czas_ataku >= czas_calego_ataku(self.rodzaj_broni):
+                    self._odloz_bron()
+            return
+        if b.rodzaj != self.rodzaj_broni or self.pekla:
+            self._odloz_bron()
+            self.rodzaj_broni, self.widac_bron, self.wyciagniecie = b.rodzaj, True, 0.0
+            self.cios = None
+        nazwa, postep = b.faza()
+        if nazwa == "spoczynek":
+            self.czas_ataku = self.p_faza = None
+            return
+        r = RODZAJE[b.rodzaj]
+        faza = {"zamach": 0, "cios": r.zamach, "powrot": r.zamach + r.cios}[nazwa]
+        faza += postep * getattr(r, nazwa)
+        if self.p_faza is None or faza < self.p_faza:
+            self.nr_ataku += 1
+            self.czas_ataku = faza
+            self.od_walki = 0.0
+            self.cios = self.salto = None
+            self.hamuje = self.laduje = self.przewrot = 0.0
+            self.smuga_broni = []
+        else:
+            self._posun_atak(max(faza, self.czas_ataku + KROK if stop else 0), stop)
+        self.p_faza = faza
+
+    def _posun_atak(self, t, stop):
+        if stop:  # w czasie zatrzymania cios dolatuje do celu i tam czeka
+            t = min(t, czas_uderzenia(self.rodzaj_broni))
+        self.czas_ataku = max(self.czas_ataku, t)
+
+    def _rozprysnij(self):
+        """Broń pęka: odłamki lecą z całej jej długości."""
+        dlugosc = DLUGOSC[self.rodzaj_broni]
+        for i in range(9):
+            x, y = self._czubek(dlugosc * (i / 8 * 1.3 - 0.3))
+            self.efekty.odlamek(self.baza[0] + x, self.baza[1] + y, 1 if self.bok > 0 else -1)
+        self.widac_bron = False
+
+    def _z_bronia(self, g, stan, p):
+        """Dokłada do ruchu ręce z bronią; zwraca (nazwa, poza z kątem broni)."""
+        rodzaj = self.rodzaj_broni
+        if rodzaj is None:
+            return stan, [*p, 0.0]
+        glowny = stan.split()[0]
+        p = list(p)
+        chwyty = TRZYMANIE[rodzaj]
+        x, y, kat = chwyty.get(glowny, chwyty["powietrze"])
+        if glowny in ("stoi", "kuca"):
+            y += 0.8 * math.sin(self.czas * 4)
+        elif glowny == "bieg":
+            y += 2 * math.sin(2 * TAU * self.faza)
+        if self.czas_ataku is not None:
+            t, r = self.czas_ataku, RODZAJE[rodzaj]
+            if not self.stan.startswith(f"atak {self.nr_ataku} "):
+                # W kucki zawsze z góry, bo od dołu ostrze weszłoby w podłogę.
+                self.z_dolu = self.nr_ataku % 2 == 1 and not g.kuca
+            # Ciało pochyla się na cios i wraca razem z bronią.
+            waga = 1 - gladko((t - r.zamach - r.cios) / r.powrot)
+            if glowny in ("stoi", "hamuje", "laduje"):
+                p = mieszaj_pozy(p, STRZAL if rodzaj == PISTOLET else WYPAD, waga)
+            elif glowny != "kuca":
+                p[2] = mieszaj(p[2], max(p[2], 0.3), waga)
+            bx, by = barki(p)
+            wys = WYSOKOSC_ATAKU_KUCAJAC if g.kuca else WYSOKOSC_ATAKU
+            zasieg = (SIEGA[rodzaj] - DLUGOSC[rodzaj] - bx,
+                      wys - g.cialo.h - by - max(self.luzy))
+            x, y, kat = ruch_broni(
+                rodzaj, self.z_dolu, t, (x, y, kat), zasieg, nisko=g.kuca)
+            stan = f"atak {self.nr_ataku} {stan}"
+            if rodzaj == PISTOLET:  # druga dłoń podtrzymuje pistolet
+                p[6], p[7] = mieszaj(p[6], x - 3, waga), mieszaj(p[7], y + 4, waga)
+        elif glowny in ("oberwal", "salto", "przewrot", "sciana"):
+            x, y = p[4], p[5]
+            stan = f"{stan} {rodzaj}"
+        else:
+            stan = f"{stan} {rodzaj}"
+        p[4], p[5] = x, y
+        if rodzaj == WLOCZNIA and glowny not in ("sciana", "wygrana"):
+            p[6] = x - CHWYT_WLOCZNI * math.cos(kat)
+            p[7] = y - CHWYT_WLOCZNI * math.sin(kat)
+        return stan, [*p, kat]
 
     def mocny_cios(self):
         return self.cios in MOCNE
@@ -363,6 +599,7 @@ class Animator:
             self.cios = self.salto = None
             self.od_walki = self.hamuje = self.laduje = self.przewrot = 0.0
             if g.zycie <= 0:
+                self._upusc_bron(g.odrzut * 0.6, -380)
                 sx, sy = g.cialo.midbottom
                 self.cialo = BezwladneCialo(
                     [(sx + a, sy + b) for a, b in self.stawy],
@@ -376,10 +613,11 @@ class Animator:
             self.hamuje = self.laduje = self.przewrot = self.oberwal = 0.0
             self.przysiad = self.przysiad_v = 0.0
             if od_sciany:
-                self.salto = [-0.2, 0.5, 1]  # najpierw odwraca się od ściany
+                if self.czas_ataku is None:
+                    self.salto = [-0.2, 0.5, 1]  # najpierw odwraca się od ściany
                 self.efekty.pyl(x - g.zwrot * 14, y - 20, 6, g.zwrot)
             else:
-                if self.tempo > 0.7:
+                if self.tempo > 0.7 and self.czas_ataku is None:
                     # Co drugi skok z rozbiegu to salto.
                     self.nr_salta += 1
                     if self.nr_salta % 2 == 0:
@@ -392,7 +630,9 @@ class Animator:
                 self.cios = None
             if sila > 250:
                 self.efekty.pyl(x, y, int(sila / 110))
-                if sila > 800 and abs(g.vx) > 0.6 * PREDKOSC and not self.oberwal:
+                if sila > 800 and abs(g.vx) > 0.6 * PREDKOSC and not (
+                    self.oberwal or self.rodzaj_broni in (MIECZ, WLOCZNIA)  # długa zawadza
+                ):
                     self.przewrot = 0.42
                 elif sila > 880 and not g.vx:
                     self.laduje = 0.4
@@ -417,7 +657,7 @@ class Animator:
                     p[1] += math.sin(2 * TAU * self.faza)
                 else:
                     p[1] += 0.5 * math.sin(self.czas * 5)
-                nogi = "kuca", p
+                nogi = ("kuca w ruchu" if g.vx and not g.odrzut else "kuca"), p
             elif abs(g.vx) > 15 and not g.odrzut:
                 nogi = "bieg", poza_biegu(self.faza, self.tempo)
             elif self.wygral:
@@ -475,6 +715,11 @@ class Animator:
     def krok(self, g, przeszkody=(), blisko=False, stop=False):
         """Jeden krok animacji. stop = zatrzymanie na trafieniu: rusza się tylko bijący."""
         self.p_baza, self.p_stawy = self.baza, self.stawy
+        self.p_kat_broni, self.p_bok = self.kat_broni, self.bok
+        if self.upuszczona:
+            self.upuszczona.krok(przeszkody)
+            if self.upuszczona.wiek > Upuszczona.ZYCIE:
+                self.upuszczona = None
         if self.cialo:
             self.cialo.krok(przeszkody)
             self.baza = self.cialo.biodra()
@@ -486,10 +731,12 @@ class Animator:
         nowy_cios = g.od_ciosu < self.p_od_ciosu
         self.p_od_ciosu = g.od_ciosu
         self.od_poczatku_ciosu += KROK
-        if nowy_cios:
+        self._sledz_bron(stop)
+        if nowy_cios and not self.bron:
+            self._odloz_bron()
             self._zacznij_cios(g)
         if stop:
-            if not self.cios:
+            if not self.cios and self.czas_ataku is None:
                 self.drzenie = 2.5
                 return
         else:
@@ -500,10 +747,15 @@ class Animator:
 
         self.czas += KROK
         self.od_walki += KROK
+        zwrot = self.bron.zwrot(g) if self.bron else g.zwrot
+        self.wyciagniecie = min(1.0, self.wyciagniecie + KROK / 0.12)
+        self.wysokosc_licznika += (g.cialo.h - self.wysokosc_licznika) * 0.15
         droga, self.p_droga = g.droga - self.p_droga, g.droga
         szybkosc = ogranicz(abs(g.vx) / PREDKOSC, 0, 1)
         if g.na_ziemi:
             self.tempo += (szybkosc - self.tempo) * (1 - math.exp(-KROK * 13))
+            if g.vx * zwrot < 0:
+                droga = -droga  # w trakcie ataku bronią można biec tyłem
             self.faza = (self.faza + droga / cykl(self.tempo)) % 1
         chce_gardy = 1.0 if blisko or self.od_walki < 2.5 else 0.0
         self.garda += ogranicz(chce_gardy - self.garda, -KROK * 3, KROK * 6)
@@ -517,8 +769,8 @@ class Animator:
                 self.cios = None
 
         # Zwrot: postać obraca się przez widok od przodu, zamiast przeskakiwać.
-        cel_kata = 0.0 if g.zwrot > 0 else math.pi
-        tempo_zwrotu = KROK * (55 if self.cios else 26)
+        cel_kata = 0.0 if zwrot > 0 else math.pi
+        tempo_zwrotu = KROK * (55 if self.cios or self.czas_ataku is not None else 26)
         self.kat_boku += ogranicz(cel_kata - self.kat_boku, -tempo_zwrotu, tempo_zwrotu)
 
         przy_scianie = (
@@ -527,15 +779,16 @@ class Animator:
         )
         if przy_scianie and g.vy > 150 and random.random() < 0.12:
             self.efekty.pyl(self.baza[0] + g.zwrot * 14, self.baza[1] - 8, 1)
-        stan, cel = self._cel(g, przy_scianie)
+        stan, cel = self._z_bronia(g, *self._cel(g, przy_scianie))
         if stan != self.stan:
             # Nowy ruch zaczyna się dokładnie tam, gdzie skończył poprzedni,
             # z tą samą prędkością kończyn; różnica płynnie zanika.
             self.roznica = [a - b for a, b in zip(self.wynik, cel)]
             self.roznica_v = [ogranicz(v, -350, 350) for v in self.predkosci]
             self.sztywnosc = (
-                75.0 if stan.startswith("cios") else 45.0 if stan.startswith("oberwal")
-                else 32.0 if stan in ("powietrze", "przewrot", "laduje", "kuca") else 20.0
+                110.0 if stan.startswith("atak") and self.rodzaj_broni == PISTOLET
+                else 75.0 if stan.startswith(("cios", "atak")) else 45.0 if stan.startswith("oberwal")
+                else 32.0 if stan.split()[0] in ("powietrze", "przewrot", "laduje", "kuca") else 20.0
             )
             self.stan = stan
         w, e = self.sztywnosc, math.exp(-self.sztywnosc * KROK)
@@ -578,11 +831,23 @@ class Animator:
             p[11] += lewy
             self.stawy = szkielet(p, bok=bok)
         self.stawy = [(x, y - self.podniesienie) for x, y in self.stawy]
+        self.bok = bok
+        self.kat_broni = nowy[KAT_BRONI] + self.obrot
+        self._krok_smugi_broni()
         if self.cios and self.czas_ciosu < 0.2:
             self.smuga.append(self.stawy[KONIEC_CIOSU[self.cios]])
             self.smuga = self.smuga[-9:]
         elif self.smuga:
             self.smuga.pop(0)
+
+    def _krok_smugi_broni(self):
+        r = RODZAJE.get(self.rodzaj_broni)
+        if (self.rodzaj_broni == MIECZ and self.widac_bron and self.czas_ataku is not None
+                and r.zamach * 0.8 < self.czas_ataku < r.zamach + r.cios):
+            self.smuga_broni.append((self._czubek(12), self._czubek(DLUGOSC[MIECZ])))
+            self.smuga_broni = self.smuga_broni[-8:]
+        elif self.smuga_broni:
+            self.smuga_broni.pop(0)
 
     def _dopasuj_luzy(self, g, p, bok, przeszkody):
         """Na skosie i kole prostokąt postaci dotyka tylko rogiem; stopy sięgają niżej."""
@@ -724,6 +989,12 @@ class Efekty:
                 0.0, random.uniform(0.2, 0.42), random.uniform(1.5, 3.5),
             ])
 
+    def odlamek(self, x, y, kierunek):
+        self.czastki.append([
+            "odlamek", x, y, kierunek * random.uniform(-40, 260), random.uniform(-260, -40),
+            0.0, random.uniform(0.3, 0.55), 3,
+        ])
+
     def trafienie(self, x, y, kierunek, mocne):
         for _ in range(16 if mocne else 9):
             kat = random.gauss(0, 0.75)
@@ -742,7 +1013,7 @@ class Efekty:
             c[2] += c[4] * KROK
             hamulec = math.exp(-KROK * 5)
             c[3] *= hamulec
-            c[4] = c[4] * hamulec + (500 * KROK if c[0] == "iskra" else 0)
+            c[4] = c[4] * hamulec + {"iskra": 500, "odlamek": 1100}.get(c[0], 0) * KROK
         self.czastki = [c for c in self.czastki if c[5] < c[6]]
         for b in self.blyski:
             b[2] += KROK
@@ -754,6 +1025,11 @@ class Efekty:
             if rodzaj == "pyl":
                 j = int(150 * sila)
                 pygame.draw.aacircle(ekran, (j, j, j), (x, y), rozmiar * (1.6 - 0.6 * sila))
+            elif rodzaj == "odlamek":
+                j = int(90 + 140 * sila)
+                kat = wiek * 25 + x
+                dx, dy = 5 * math.cos(kat), 5 * math.sin(kat)
+                pygame.draw.line(ekran, (j, j, j), (x - dx, y - dy), (x + dx, y + dy), rozmiar)
             else:
                 kolor = (255, int(140 + 110 * sila), int(190 * sila))
                 pygame.draw.line(ekran, kolor, (x, y), (x - vx * 0.03, y - vy * 0.03), rozmiar)
@@ -805,6 +1081,7 @@ class Malarz:
         r, g, b = kolor
         self.plotno.fill((r, g, b, 0))
         self._smuga([punkt(p) for p in anim.smuga], kolor)
+        self._smuga_broni([(punkt(a), punkt(b)) for a, b in anim.smuga_broni])
         dalszy = (int(r * 0.68), int(g * 0.68), int(b * 0.68))
         self._linia(dalszy, stawy, S_BARKI, S_LOKIEC_L, S_DLON_L)
         self._linia(dalszy, stawy, S_BIODRA, S_KOLANO_L, S_STOPA_L)
@@ -813,6 +1090,8 @@ class Malarz:
         glowa = stawy[S_GLOWA]
         pygame.draw.circle(self.plotno, kolor, glowa, GLOWA * k)
         self._linia(kolor, stawy, S_BARKI, S_LOKIEC_P, S_DLON_P)
+        if anim.widac_bron and not anim.cialo:
+            self._bron(anim, stawy[S_DLON_P], kolor, alfa)
         # Oko patrzy tam, gdzie zwrócona jest postać, i obraca się razem z głową.
         gx, gy = glowa[0] - stawy[S_BARKI][0], glowa[1] - stawy[S_BARKI][1]
         d = math.hypot(gx, gy) or 1
@@ -825,6 +1104,34 @@ class Malarz:
         for d in PRZESUNIECIA:
             if rama.move(d).colliderect(ekran.get_rect()):
                 ekran.blit(obraz, rama.move(d))
+        if anim.upuszczona:
+            anim.upuszczona.rysuj(ekran)
+        if anim.bron and not anim.cialo:
+            gora = y + 30 - anim.wysokosc_licznika - 16
+            rysuj_licznik(ekran, anim.bron.rodzaj, anim.bron.zostalo, x, gora)
+
+    def _bron(self, anim, dlon, kolor, alfa):
+        k = POWIEKSZENIE
+        kat, bok = mieszaj(anim.p_kat_broni, anim.kat_broni, alfa), mieszaj(anim.p_bok, anim.bok, alfa)
+        rysuj_bron(self.plotno, anim.rodzaj_broni, dlon, kat, k * gladko(anim.wyciagniecie), bok)
+        pygame.draw.circle(self.plotno, kolor, dlon, GRUBOSC * k * 0.6)
+        if anim.rodzaj_broni == PISTOLET and anim.czas_ataku is not None and anim.czas_ataku < 0.045:
+            # Mały błysk tuż przed lufą.
+            sila = 1 - anim.czas_ataku / 0.06
+            x = dlon[0] + (DLUGOSC[PISTOLET] + 1) * math.cos(kat) * bok * k
+            y = dlon[1] + ((DLUGOSC[PISTOLET] + 1) * math.sin(kat) - 3) * k
+            promienie = [(11, 0), (4, 0.5), (7, 1.0), (3, 1.7), (3, -1.7), (7, -1.0), (4, -0.5)]
+            pygame.draw.polygon(self.plotno, (255, 205, 90), [
+                (x + r * k * sila * math.cos(a) * bok, y + r * k * sila * math.sin(a))
+                for r, a in promienie
+            ])
+
+    def _smuga_broni(self, pary):
+        """Półprzezroczysty wachlarz za ostrzem miecza."""
+        n = len(pary)
+        for i, ((a1, b1), (a2, b2)) in enumerate(zip(pary, pary[1:]), 1):
+            pygame.draw.polygon(
+                self.plotno, (190, 215, 245, int(130 * i / n)), [a1, b1, b2, a2])
 
     def _linia(self, kolor, stawy, *numery):
         r = GRUBOSC * POWIEKSZENIE / 2

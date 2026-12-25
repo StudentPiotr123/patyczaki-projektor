@@ -4,6 +4,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 os.environ["SDL_AUDIODRIVER"] = "dummy"
@@ -11,6 +12,7 @@ os.environ["SDL_AUDIODRIVER"] = "dummy"
 import pygame
 
 from ksztalty import ELIPSA, Platforma, przecina, zakres_y
+from bronie import MIECZ, PISTOLET, RODZAJE, WLOCZNIA, Lezaca, Pocisk, Trzymana
 from gra import Gra, ruch_pada
 from swiat import (
     SZEROKOSC, WYSOKOSC, Edytor, Patyczak, domyslna_mapa, rozstrzygnij_ciosy,
@@ -469,6 +471,165 @@ class TestCalejGry(unittest.TestCase):
         self.assertEqual(ruch_pada(Pad(0.1, 0)), 0)
         self.assertEqual(ruch_pada(Pad(-0.8, 0)), -0.8)
         self.assertEqual(ruch_pada(Pad(0, 1)), 1)
+
+
+class TestBroniWGrze(unittest.TestCase):
+    """Cały przebieg z bronią: podniesienie, atak, zużycie, wygrana i sprzątanie."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.plik = Path(folder.name) / "mapa.json"
+        self.plik.write_text("[[0, 620, 1280, 40]]")
+        self.gra = Gra(self.plik, od_razu=True)
+        self.a, self.b = self.gra.gracze
+        self.postaw(100, 1000)
+        self.zagrane = []
+        self.gra.dzwieki.graj = self.zagrane.append
+        self.gra.bronie.do_pojawienia = 1000
+        self.kroki(5)
+
+    def postaw(self, xa, xb):
+        self.a.cialo.midbottom, self.b.cialo.midbottom = (xa, 620), (xb, 620)
+        self.a.zwrot, self.b.zwrot = 1, -1
+
+    def daj(self, gracz, rodzaj, zostalo=None):
+        self.gra.bronie.trzymane[gracz.numer] = Trzymana(
+            rodzaj, zostalo or RODZAJE[rodzaj].uzycia)
+
+    def kroki(self, ile):
+        for _ in range(ile):
+            self.gra.krok()
+            if not _ % 5:
+                self.gra.rysuj()
+
+    def klawisz(self, klawisz):
+        self.gra.obsluz(pygame.Event(pygame.KEYDOWN, {"key": klawisz}))
+
+    def test_spada_podniesienie_atak_i_zuzycie(self):
+        self.gra.bronie.do_pojawienia = 0
+        with mock.patch.object(self.gra.bronie.los, "choice", side_effect=[
+            (300, 0, 620), WLOCZNIA,
+        ]):
+            self.kroki(1)
+        self.assertEqual(len(self.gra.bronie.lezace), 1)
+        self.gra.bronie.do_pojawienia = 1000
+        self.kroki(250)
+        self.assertFalse(self.gra.bronie.lezace[0].spada)
+        with mock.patch.object(self.gra, "ruch_gracza", lambda numer, _: 1 - numer):
+            self.kroki(90)
+        self.assertEqual(self.zagrane, ["podniesienie"])
+        bron = self.gra.bronie.bron(self.a)
+        self.assertEqual(bron.rodzaj, WLOCZNIA)
+        self.assertIs(self.gra.animatory[0].bron, bron)
+        self.assertIsNone(self.gra.animatory[1].bron)
+
+        for i in range(8):
+            self.a.vx = self.b.odrzut = 0
+            self.b.zycie = 100
+            self.postaw(500, 560)
+            self.kroki(70)
+            self.zagrane.clear()
+            self.postaw(500, 560)
+            self.klawisz(pygame.K_c)
+            self.kroki(30)
+            self.assertEqual(self.b.zycie, 80)
+            oczekiwane = ["mocne_trafienie", "wlocznia"] + ["pekniecie"] * (i == 7)
+            self.assertEqual(
+                sorted(d for d in self.zagrane if d != "ladowanie"), sorted(oczekiwane))
+        self.assertIsNone(self.gra.bronie.bron(self.a))
+        self.assertIsNone(self.gra.animatory[0].bron)
+        # Wracają pięści.
+        self.kroki(100)
+        self.b.zycie = 100
+        self.postaw(500, 540)
+        self.klawisz(pygame.K_c)
+        self.kroki(3)
+        self.assertEqual(self.b.zycie, 90)
+
+    def test_strzal_zatrzymuje_gre_na_chwile_i_wygrywa(self):
+        self.daj(self.a, PISTOLET)
+        self.b.zycie = 20
+        self.postaw(300, 500)
+        self.klawisz(pygame.K_c)
+        self.kroki(1)
+        self.assertEqual(self.zagrane, ["strzal"])
+        for _ in range(60):
+            self.gra.krok()
+            if self.gra.koniec:
+                break
+        self.assertEqual(self.gra.koniec, "Wygrywa niebieski!")
+        self.assertGreater(self.gra.stop, 0)
+        self.assertTrue(self.gra.animatory[1].oberwie_mocno)
+        self.assertEqual(self.gra.menu.mecz.wynik, [1, 0])
+        self.assertEqual(sorted(self.zagrane), ["mocne_trafienie", "strzal", "wygrana"])
+        # Nowa runda zaczyna się bez broni.
+        self.kroki(420)
+        self.assertIsNone(self.gra.koniec)
+        self.assertEqual(self.gra.bronie.trzymane, {})
+        self.assertEqual(self.gra.menu.mecz.wynik, [1, 0])
+
+    def test_wygrana_meczu_bronia(self):
+        self.gra.menu.mecz.wynik = [2, 0]
+        self.daj(self.a, MIECZ)
+        self.b.zycie = 10
+        self.postaw(500, 550)
+        self.klawisz(pygame.K_c)
+        self.kroki(420)
+        self.assertTrue(self.gra.w_menu)
+        self.assertEqual(self.gra.menu.ekran, "koniec")
+
+    def test_jednoczesne_trafienia_bronia_to_remis(self):
+        for g in (self.a, self.b):
+            self.daj(g, MIECZ)
+            g.zycie = 20
+        self.postaw(500, 550)
+        self.klawisz(pygame.K_c)
+        self.klawisz(pygame.K_COMMA)
+        self.kroki(20)
+        self.assertEqual(self.gra.koniec, "Remis!")
+        self.assertEqual(self.zagrane.count("mocne_trafienie"), 1)
+        self.assertEqual(self.zagrane.count("miecz"), 1)
+
+    def test_zmiana_platform_usuwa_bronie(self):
+        """Tab w trakcie meczu: nowa platforma mogłaby powstać na broni."""
+        self.gra.bronie.lezace.append(Lezaca(MIECZ, 700, 620, 620))
+        self.gra.bronie.pociski.append(Pocisk(300, 200, 1, 0))
+        self.daj(self.a, WLOCZNIA)
+        self.klawisz(pygame.K_TAB)
+        self.kroki(30)
+        for typ, dane in (
+            (pygame.MOUSEBUTTONDOWN, {"button": 1, "pos": (640, 500)}),
+            (pygame.MOUSEMOTION, {"pos": (760, 620)}),
+            (pygame.MOUSEBUTTONUP, {"button": 1, "pos": (760, 620)}),
+        ):
+            self.gra.obsluz(pygame.Event(typ, dane))
+        self.klawisz(pygame.K_TAB)
+        b = self.gra.bronie
+        self.assertEqual((b.lezace, b.pociski, b.trzymane), ([], [], {}))
+        # Następna broń zna już nową platformę.
+        self.kroki(1)
+        self.assertFalse([m for m in b._miejsca if 640 < m[0] < 760 and m[2] > 500])
+
+    def test_nowy_mecz_po_zmianie_mapy_bez_starych_broni(self):
+        self.gra.bronie.lezace.append(Lezaca(MIECZ, 700, 620, 620))
+        self.klawisz(pygame.K_ESCAPE)
+        czas = self.gra.bronie.do_pojawienia
+        self.kroki(60)
+        self.assertEqual(self.gra.bronie.do_pojawienia, czas)  # w menu broń nie spada
+        self.gra.zacznij_mecz()
+        self.assertEqual(self.gra.bronie.lezace, [])
+
+    def test_przycisk_start_na_padzie_wraca_do_menu(self):
+        start = pygame.Event(pygame.JOYBUTTONDOWN, {"button": 7, "instance_id": 0})
+        self.gra.obsluz(start)
+        self.assertTrue(self.gra.w_menu)
+        self.gra.obsluz(start)  # w menu nic nie robi
+        self.assertTrue(self.gra.w_menu and self.gra.dziala)
+        self.gra.zacznij_mecz()
+        self.gra.koniec = "Remis!"
+        self.gra.obsluz(start)
+        self.assertTrue(self.gra.w_menu)
 
 
 if __name__ == "__main__":

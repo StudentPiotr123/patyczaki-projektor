@@ -9,6 +9,14 @@ Wzór wpisu:
 
 ---
 
+## 0.11.0 (2026-12-25)
+- Dodano bronie spadające na planszę: pistolet, włócznię i miecz. Podnosi się je przez wejście, a używa przyciskiem ciosu.
+- Trafienie bronią zabiera tyle co 2 ciosy; zużyta broń znika i wracają pięści.
+- Dodano wygląd broni: spadochron przy spadaniu, zielony znacznik broni do podniesienia, kreski pozostałych użyć nad głową, pociski ze śladem oraz pękanie i wypadanie z ręki.
+- Dodano ruchy z bronią (miecz tnie na przemian z góry i z dołu) oraz dźwięki miecza, podniesienia i pęknięcia broni.
+- Naprawiono przeskok nóg między krokiem w kucki a postojem.
+- Przycisk 7 (Start) na kontrolerze wraca z walki do menu.
+
 ## 0.10.0 (2026-12-25)
 - Gra zaczyna się w menu: Graj, Ustaw platformy, Mapy, Ustawienia, Wyjście. Działa na klawiaturę, myszkę i kontroler.
 - Dodano mecze do ustalonej liczby wygranych rund (domyślnie 3), wynik na górze ekranu, ekran końca i rewanż.
