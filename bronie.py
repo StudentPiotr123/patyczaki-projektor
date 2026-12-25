@@ -250,17 +250,20 @@ def miejsca_ladowania(platformy, dostepne):
 class Bronie:
     def __init__(self, los=None):
         self.los = los or random.Random()
+        self._klucz = None  # mapa i starty, dla których policzono miejsca lądowania
+        self._miejsca = []
+        self._przeszkody = []
+        self._ramki = []
         self.nowa_runda()
 
-    def nowa_runda(self):
+    def nowa_runda(self, gracze=(), platformy=()):
+        """Z graczami i platformami liczy miejsca lądowania od razu, a nie w trakcie walki."""
         self.lezace = []
         self.pociski = []
         self.trzymane = {}  # numer gracza -> Trzymana
         self.do_pojawienia = self.los.uniform(*ODSTEP_POJAWIANIA)
-        self._mapa = None  # opis platform, dla których policzono resztę
-        self._miejsca = []
-        self._przeszkody = []
-        self._ramki = []
+        self._mapa = None  # opis platform w tej rundzie; None: jeszcze nieznany
+        self._zapamietaj_mape(gracze, platformy)
 
     def bron(self, gracz):
         return self.trzymane.get(gracz.numer)
@@ -303,6 +306,11 @@ class Bronie:
         if not zywi or mapa == self._mapa:
             return
         self._mapa = mapa
+        # Następna runda na tej samej mapie zwykle zaczyna się z tych samych miejsc.
+        klucz = mapa, [tuple(g.cialo) for g in zywi]
+        if klucz == self._klucz:
+            return
+        self._klucz = klucz
         self._miejsca = miejsca_ladowania(platformy, osiagalne(zywi, platformy))
         self._przeszkody = zawiniete(platformy)
         self._ramki = [obwiednia(p) for p in self._przeszkody]

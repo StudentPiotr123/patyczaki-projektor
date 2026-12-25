@@ -27,6 +27,9 @@ class Pad:
     def get_numhats(self):
         return 0
 
+    def get_numbuttons(self):
+        return 11
+
     def get_numaxes(self):
         return 2
 
