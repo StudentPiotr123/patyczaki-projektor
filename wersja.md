@@ -9,6 +9,12 @@ Wzór wpisu:
 
 ---
 
+## 0.9.0 (2026-12-25)
+- Dodano nowe kształty platform: elipsy i koła oraz obracane prostokąty (skosy), także działające przez krawędzie planszy.
+- Po skosach i kołach można chodzić, skakać i wybijać się od ich stromych boków; zasłaniają ciosy, a stopy w animacji sięgają podłoża.
+- W edytorze kółko myszy obraca figurę co 15 stopni, a K lub środkowy przycisk zmienia prostokąt w elipsę.
+- Stare mapy z samymi prostokątami wczytują się bez zmian.
+
 ## 0.8.0 (2026-12-25)
 - Dodano dźwięki: cios, trafienie, mocne trafienie, skok, odbicie od ściany, lądowanie, początek rundy i wygrana.
 - Dodano muzykę podczas walki; w ustawianiu platform jest cisza.

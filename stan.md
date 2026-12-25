@@ -6,12 +6,12 @@ Każdy agent czyta ten plik przed pracą i aktualizuje go po pracy. Opisuje stan
 
 ## W skrócie
 
-Wersja 0.8.0 działa: jedna plansza, platformy ustawiane myszką i dwa płynnie animowane patyczaki, które skaczą i walczą, z dźwiękami i muzyką.
+Wersja 0.9.0 działa: jedna plansza, platformy (prostokąty, skosy, elipsy) ustawiane myszką i dwa płynnie animowane patyczaki, które skaczą i walczą, z dźwiękami i muzyką.
 
 ## Uruchamianie
 
 - Gra: dwuklik w `graj.bat` albo `.\.venv\Scripts\python.exe gra.py`.
-- Testy: `.\.venv\Scripts\python.exe -m unittest` (62 testy gry, animacji i dźwięków, wszystkie przeszły 2026-12-25).
+- Testy: `.\.venv\Scripts\python.exe -m unittest` (78 testów gry, animacji i dźwięków, wszystkie przeszły 2026-12-25).
 
 ## Sterowanie
 
@@ -22,11 +22,12 @@ Wersja 0.8.0 działa: jedna plansza, platformy ustawiane myszką i dwa płynnie 
 - Krawędzie planszy są połączone: wyjście z boku, z dołu lub z góry przenosi na przeciwną stronę.
 - Wybicie: skok w powietrzu tuż przy boku przeszkody wyrzuca w górę i od niej. Można tak wielokrotnie, także od tej samej ściany.
 - Tab: ustawianie platform (wyjście z ustawiania zaczyna nową rundę). M: wyciszenie i przywrócenie dźwięku. F2: zwolnione tempo do oglądania ruchów. F11: pełny ekran. Esc: wyjście.
-- Ustawianie: środek przesuwa, krawędź lub róg zmienia rozmiar, przeciągnięcie w pustym miejscu rysuje nową platformę, prawy przycisk usuwa.
+- Ustawianie: środek przesuwa, krawędź lub róg zmienia rozmiar, przeciągnięcie w pustym miejscu rysuje nową platformę, prawy przycisk usuwa. Kółko myszy obraca figurę pod kursorem co 15 stopni, K lub środkowy przycisk zmienia prostokąt w elipsę (w pustym miejscu: kształt nowych).
 
 ## Budowa kodu
 
 - `swiat.py`: zasady bez rysowania (ruch, zderzenia, walka, edytor, zapis mapy). Stałe na górze pliku regulują skok i prędkość.
+- `ksztalty.py`: elipsy i obrócone prostokąty. Zwykły prostokąt to `pygame.Rect`; inna figura to `Platforma` (Rect z `ksztalt` i `kat`), której rect NIE jest obwiednią, więc do zderzeń i rysowania służą funkcje z tego modułu.
 - `gra.py`: okno, sterowanie, rysowanie planszy i zatrzymanie przy trafieniu (stałe `STOP_...`).
 - `animacje.py`: szkielet, pozy, ciosy, bezwładne ciało i efekty. Tylko obserwuje patyczaki, nie zmienia zasad. Pozy i ciosy to tabele liczb na górze pliku (`CIOSY`, `GARDA`, `BIEG_STOPA`).
 - `dzwieki.py`: dźwięki i muzyka, wszystko generowane kodem (bez licencji z zewnątrz). Gotowe pliki są w folderze `dzwieki/`; po zmianie brzmienia uruchom `dzwieki.py --generuj`. Samo `dzwieki.py` odtwarza wszystko po kolei. Bez karty dźwiękowej gra działa po cichu.
@@ -37,7 +38,8 @@ Wersja 0.8.0 działa: jedna plansza, platformy ustawiane myszką i dwa płynnie 
 - `test_gry.py`, `test_animacji.py`, `test_dzwiekow.py`: testy. Test losowej walki pilnuje, żeby kończyny nie przeskakiwały.
 - Folder `animacje/`: robocza kopia, z której powstały animacje; tylko na dysku, nie dodawać do gita.
 - `mapa.json`: mapa ustawiona na danym komputerze, poza gitem. Usunięcie pliku przywraca mapę domyślną.
-- Platformy to na razie tylko prostokąty. Ruch liczy własny prosty kod, `pymunk` nie jest jeszcze używany.
+- Po skosie da się wejść do ok. 60 stopni; bardziej stromy działa jak ściana. Mapa z figurami nie wczyta się w wersji starszej niż 0.9.0.
+- Ruch liczy własny prosty kod, `pymunk` nie jest jeszcze używany.
 
 ## Wykonane
 
@@ -61,5 +63,5 @@ Wersja 0.8.0 działa: jedna plansza, platformy ustawiane myszką i dwa płynnie 
 - Zagrać w dwie osoby i dopasować siłę, zasięg i tempo ciosów (stałe na górze `swiat.py`).
 - Ocenić na żywo tempo i wygląd animacji (dotąd sprawdzane na pojedynczych klatkach).
 - Ocenić ze słuchu brzmienie i głośność dźwięków, także na głośnikach projektora (stałe `GLOSNOSC_...` w `dzwieki.py`).
-- Rozważyć inne kształty niż prostokąt, np. koło.
+- Sprawdzić na żywo ustawianie i chodzenie po skosach i elipsach (dotąd testy i scenariusz z wysyłanymi zdarzeniami).
 - Dodać link do inspiracji w `CLAUDE.md`.
