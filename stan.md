@@ -6,12 +6,12 @@ Każdy agent czyta ten plik przed pracą i aktualizuje go po pracy. Opisuje stan
 
 ## W skrócie
 
-Wersja 0.7.0 działa: jedna plansza, platformy ustawiane myszką i dwa płynnie animowane patyczaki, które skaczą i walczą.
+Wersja 0.8.0 działa: jedna plansza, platformy ustawiane myszką i dwa płynnie animowane patyczaki, które skaczą i walczą, z dźwiękami i muzyką.
 
 ## Uruchamianie
 
 - Gra: dwuklik w `graj.bat` albo `.\.venv\Scripts\python.exe gra.py`.
-- Testy: `.\.venv\Scripts\python.exe -m unittest` (37 testów gry i animacji, wszystkie przeszły 2026-12-25).
+- Testy: `.\.venv\Scripts\python.exe -m unittest` (62 testy gry, animacji i dźwięków, wszystkie przeszły 2026-12-25).
 
 ## Sterowanie
 
@@ -21,7 +21,7 @@ Wersja 0.7.0 działa: jedna plansza, platformy ustawiane myszką i dwa płynnie 
 - Walka: 10 ciosów wygrywa rundę, przez przeszkodę nie da się uderzyć, nowa runda po 3 s. Upadek nie odbiera życia.
 - Krawędzie planszy są połączone: wyjście z boku, z dołu lub z góry przenosi na przeciwną stronę.
 - Wybicie: skok w powietrzu tuż przy boku przeszkody wyrzuca w górę i od niej. Można tak wielokrotnie, także od tej samej ściany.
-- Tab: ustawianie platform (wyjście z ustawiania zaczyna nową rundę). F2: zwolnione tempo do oglądania ruchów. F11: pełny ekran. Esc: wyjście.
+- Tab: ustawianie platform (wyjście z ustawiania zaczyna nową rundę). M: wyciszenie i przywrócenie dźwięku. F2: zwolnione tempo do oglądania ruchów. F11: pełny ekran. Esc: wyjście.
 - Ustawianie: środek przesuwa, krawędź lub róg zmienia rozmiar, przeciągnięcie w pustym miejscu rysuje nową platformę, prawy przycisk usuwa.
 
 ## Budowa kodu
@@ -29,9 +29,12 @@ Wersja 0.7.0 działa: jedna plansza, platformy ustawiane myszką i dwa płynnie 
 - `swiat.py`: zasady bez rysowania (ruch, zderzenia, walka, edytor, zapis mapy). Stałe na górze pliku regulują skok i prędkość.
 - `gra.py`: okno, sterowanie, rysowanie planszy i zatrzymanie przy trafieniu (stałe `STOP_...`).
 - `animacje.py`: szkielet, pozy, ciosy, bezwładne ciało i efekty. Tylko obserwuje patyczaki, nie zmienia zasad. Pozy i ciosy to tabele liczb na górze pliku (`CIOSY`, `GARDA`, `BIEG_STOPA`).
+- `dzwieki.py`: dźwięki i muzyka, wszystko generowane kodem (bez licencji z zewnątrz). Gotowe pliki są w folderze `dzwieki/`; po zmianie brzmienia uruchom `dzwieki.py --generuj`. Samo `dzwieki.py` odtwarza wszystko po kolei. Bez karty dźwiękowej gra działa po cichu.
+- Skok, odbicie i lądowanie do dźwięku rozpoznaje `dzwiek_ruchu` w `gra.py` z `vy`, `odrzut` i `na_ziemi` przed krokiem i po nim. Przy przebudowie `swiat.py` te pola muszą zachować znaczenie.
+- Muzyka gra w walce, w ustawianiu platform jest cisza. Dźwięki `klik`, `strzal` i `wlocznia` czekają na menu i broń.
 - Kolejny cios w ciągu 0,8 s to następny z serii; różnią się tylko wyglądem.
 - Plansza nie może się trząść, bo musi pasować do prawdziwych przedmiotów.
-- `test_gry.py`, `test_animacji.py`: testy. Test losowej walki pilnuje, żeby kończyny nie przeskakiwały.
+- `test_gry.py`, `test_animacji.py`, `test_dzwiekow.py`: testy. Test losowej walki pilnuje, żeby kończyny nie przeskakiwały.
 - Folder `animacje/`: robocza kopia, z której powstały animacje; tylko na dysku, nie dodawać do gita.
 - `mapa.json`: mapa ustawiona na danym komputerze, poza gitem. Usunięcie pliku przywraca mapę domyślną.
 - Platformy to na razie tylko prostokąty. Ruch liczy własny prosty kod, `pymunk` nie jest jeszcze używany.
@@ -57,5 +60,6 @@ Wersja 0.7.0 działa: jedna plansza, platformy ustawiane myszką i dwa płynnie 
 - Sprawdzić grę z prawdziwym kontrolerem i projektorem (jeszcze nie sprawdzone, także numer przycisku ciosu).
 - Zagrać w dwie osoby i dopasować siłę, zasięg i tempo ciosów (stałe na górze `swiat.py`).
 - Ocenić na żywo tempo i wygląd animacji (dotąd sprawdzane na pojedynczych klatkach).
+- Ocenić ze słuchu brzmienie i głośność dźwięków, także na głośnikach projektora (stałe `GLOSNOSC_...` w `dzwieki.py`).
 - Rozważyć inne kształty niż prostokąt, np. koło.
 - Dodać link do inspiracji w `CLAUDE.md`.
