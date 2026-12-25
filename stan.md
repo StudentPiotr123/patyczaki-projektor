@@ -6,18 +6,18 @@ Każdy agent czyta ten plik przed pracą i aktualizuje go po pracy. Opisuje stan
 
 ## W skrócie
 
-Wersja 0.4.0 działa: jedna plansza, platformy ustawiane myszką i dwa patyczaki, które skaczą i walczą.
+Wersja 0.6.0 działa: jedna plansza, platformy ustawiane myszką i dwa patyczaki, które skaczą i walczą.
 
 ## Uruchamianie
 
 - Gra: dwuklik w `graj.bat` albo `.\.venv\Scripts\python.exe gra.py`.
-- Testy: `.\.venv\Scripts\python.exe -m unittest` (28 testów, wszystkie przeszły 2026-12-25).
+- Testy: `.\.venv\Scripts\python.exe -m unittest` (30 testów, wszystkie przeszły 2026-12-25).
 
 ## Sterowanie
 
-- Gracz 1: A i D ruch, W skok. Gracz 2: strzałki, skok strzałką w górę.
-- Kontrolery: lewa gałka lub krzyżak, skok przyciskiem 0 (zwykle A). Pierwszy podłączony steruje graczem 1, drugi graczem 2.
-- Cios: gracz 1 klawisz S, gracz 2 strzałka w dół, na kontrolerze przycisk 2 (zwykle X).
+- Gracz 1: A i D ruch, W skok, S kucanie, C cios. Gracz 2: strzałki (góra skok, dół kucanie), przecinek cios.
+- Kontrolery: lewa gałka lub krzyżak (w dół kucanie), przycisk 0 skok (zwykle A), 2 cios (X). Pierwszy podłączony steruje graczem 1, drugi graczem 2.
+- Kucanie: tylko na ziemi, wolny chód, pod niskim sufitem nie da się wstać. Cios stojącego nie trafia kucającego, cios z kucków trafia.
 - Walka: 10 ciosów wygrywa rundę, przez przeszkodę nie da się uderzyć, nowa runda po 3 s. Upadek nie odbiera życia.
 - Krawędzie planszy są połączone: wyjście z boku, z dołu lub z góry przenosi na przeciwną stronę.
 - Wybicie: skok w powietrzu tuż przy boku przeszkody wyrzuca w górę i od niej. Można tak wielokrotnie, także od tej samej ściany.

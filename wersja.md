@@ -9,6 +9,14 @@ Wzór wpisu:
 
 ---
 
+## 0.6.0 (2026-12-25)
+- Usunięto blok.
+
+## 0.5.0 (2026-12-25)
+- Dodano kucanie: cios stojącego przeciwnika przechodzi nad głową, cios z kucków trafia także kucającego.
+- Dodano blok, który chroni przed obrażeniami i odrzutem.
+- Zmieniono klawisze ciosu: gracz 1 C (dotąd S), gracz 2 przecinek (dotąd strzałka w dół).
+
 ## 0.4.0 (2026-12-25)
 - Dodano wybicie od boków przeszkód: skok w powietrzu przy ściance wyrzuca patyczaka w górę i od niej.
 

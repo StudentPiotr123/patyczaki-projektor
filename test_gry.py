@@ -158,6 +158,29 @@ class TestWalki(unittest.TestCase):
         self.ciosy()
         self.assertEqual(self.b.zycie, 90)
 
+    def test_kucanie_unika_ciosu_ale_nie_niskiego(self):
+        for _ in range(3):
+            self.a.krok(0, [self.podloga])
+            self.b.krok(0, [self.podloga], kucanie=True)
+        self.assertEqual((self.b.cialo.h, self.b.cialo.bottom), (32, 600))
+        self.a.uderz()
+        self.ciosy()
+        self.assertEqual(self.b.zycie, 100)
+        self.a.od_ciosu = 1.0
+        self.a.krok(0, [self.podloga], kucanie=True)
+        self.a.uderz()
+        self.ciosy()
+        self.assertEqual(self.b.zycie, 90)
+
+    def test_pod_niskim_sufitem_nie_wstaje(self):
+        for _ in range(3):
+            self.b.krok(0, [self.podloga], kucanie=True)
+        daszek = pygame.Rect(400, 540, 120, 24)
+        self.b.krok(0, [self.podloga, daszek])
+        self.assertTrue(self.b.kuca)
+        self.b.krok(0, [self.podloga])
+        self.assertEqual((self.b.kuca, self.b.cialo.h), (False, 64))
+
     def test_jednoczesne_ciosy(self):
         self.a.uderz()
         self.b.uderz()
@@ -259,7 +282,7 @@ class TestCalejGry(unittest.TestCase):
         a.cialo.bottomleft = (400, 620)
         b.cialo.bottomleft = (440, 620)
         a.zwrot = 1
-        gra.obsluz(pygame.Event(pygame.KEYDOWN, {"key": pygame.K_s}))
+        gra.obsluz(pygame.Event(pygame.KEYDOWN, {"key": pygame.K_c}))
         gra.krok()
         gra.rysuj()
         self.assertEqual(gra.koniec, "Wygrywa niebieski!")

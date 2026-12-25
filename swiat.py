@@ -26,6 +26,10 @@ ODRZUT = 420
 HAMOWANIE_ODRZUTU = 1800
 PODBICIE = 260  # lekki podskok trafionego
 
+WZROST = 64
+WZROST_KUCANIA = 32  # tak nisko, że cios stojącego przechodzi nad głową
+PREDKOSC_KUCANIA = 130
+
 MIN_ROZMIAR = 20
 MARGINES = 10  # jak blisko krawędzi trzeba kliknąć, żeby zmienić rozmiar
 
@@ -77,7 +81,7 @@ class Patyczak:
     def __init__(self, numer, kolor):
         self.numer = numer
         self.kolor = kolor
-        self.cialo = pygame.FRect(0, 0, 28, 64)
+        self.cialo = pygame.FRect(0, 0, 28, WZROST)
         self.vx = self.vy = 0.0
         self.na_ziemi = False
         self.zwrot = 1
@@ -88,6 +92,7 @@ class Patyczak:
         self.odrzut = 0.0
         self.chce_uderzyc = False
         self.od_ciosu = 1.0  # czas od ostatniego ciosu
+        self.kuca = False
 
     def wstaw(self, platformy):
         """Stawia patyczaka na platformie, nad którą jest wolne miejsce."""
@@ -95,6 +100,8 @@ class Patyczak:
         self.odrzut = 0.0
         self.chce_uderzyc = False
         self.od_ciosu = 1.0
+        self.kuca = False
+        self.cialo.h = WZROST
         self.na_ziemi = False
         self.czas_od_ziemi = self.czas_od_skoku = 1.0
         wolne = []
@@ -130,12 +137,24 @@ class Patyczak:
 
     def piesc(self):
         """Obszar, który trafia cios."""
-        obszar = pygame.FRect(0, 0, ZASIEG_CIOSU, 24)
-        obszar.midleft = (self.cialo.right, self.cialo.top + 24)
+        # Cios z kucków idzie nisko, więc trafia także kucającego.
+        obszar = pygame.FRect(0, 0, ZASIEG_CIOSU, 20)
+        obszar.midleft = (self.cialo.right, self.cialo.top + (16 if self.kuca else 22))
         if self.zwrot < 0:
             obszar.right = self.cialo.left
         # Obejmuje też własne ciało, żeby trafiać przeciwnika stojącego tuż obok.
         return obszar.union((self.cialo.centerx, obszar.y, 1, obszar.h))
+
+    def ustaw_kucanie(self, chce, przeszkody):
+        """Kuca albo wstaje; pod niskim sufitem zostaje w kuckach."""
+        if chce == self.kuca:
+            return
+        nowe = self.cialo.copy()
+        nowe.h = WZROST_KUCANIA if chce else WZROST
+        nowe.bottom = self.cialo.bottom
+        if chce or nowe.collidelist(przeszkody) == -1:
+            self.cialo = nowe
+            self.kuca = chce
 
     def oberwij(self, kierunek):
         self.zycie = max(0, self.zycie - OBRAZENIA)
@@ -143,13 +162,16 @@ class Patyczak:
         self.vy = -PODBICIE
         self.na_ziemi = False
 
-    def krok(self, ruch, platformy):
+    def krok(self, ruch, platformy, kucanie=False):
         """Jeden krok fizyki; ruch to liczba od -1 (lewo) do 1 (prawo)."""
         self.czas_od_ziemi += KROK
         self.czas_od_skoku += KROK
         self.od_ciosu += KROK
         przeszkody = zawiniete(platformy)
-        if self.czas_od_skoku < ZAPAS_SKOKU:
+        skacze = self.czas_od_skoku < ZAPAS_SKOKU
+        # Kucać można tylko na ziemi; skok najpierw prostuje patyczaka.
+        self.ustaw_kucanie(kucanie and self.na_ziemi and not skacze, przeszkody)
+        if skacze and not self.kuca:
             if self.czas_od_ziemi < ZAPAS_SKOKU:
                 self.vy = -PREDKOSC_SKOKU
                 self.czas_od_ziemi = self.czas_od_skoku = 1.0
@@ -159,7 +181,7 @@ class Patyczak:
                 self.zwrot = -strona
                 self.czas_od_skoku = 1.0
 
-        self.vx = ruch * PREDKOSC + self.odrzut
+        self.vx = ruch * (PREDKOSC_KUCANIA if self.kuca else PREDKOSC) + self.odrzut
         hamowanie = HAMOWANIE_ODRZUTU * KROK
         self.odrzut -= max(-hamowanie, min(self.odrzut, hamowanie))
         if ruch:

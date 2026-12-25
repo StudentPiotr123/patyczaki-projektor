@@ -15,11 +15,11 @@ TLO = (0, 0, 0)  # czarny, bo projektor nie świeci wtedy na ścianę
 KOLOR_PLATFORM = (235, 235, 235)
 KOLOR_EDYTORA = (255, 200, 40)
 KOLORY_GRACZY = [(60, 190, 255), (255, 95, 80)]
+# lewo, prawo, skok, kucanie, cios
 KLAWISZE = [
-    (pygame.K_a, pygame.K_d, pygame.K_w),
-    (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP),
+    (pygame.K_a, pygame.K_d, pygame.K_w, pygame.K_s, pygame.K_c),
+    (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP, pygame.K_DOWN, pygame.K_COMMA),
 ]
-KLAWISZE_CIOSU = [pygame.K_s, pygame.K_DOWN]
 NAZWY_GRACZY = ["niebieski", "czerwony"]
 PRZYCISK_SKOKU, PRZYCISK_CIOSU = 0, 2
 PRZERWA_PO_RUNDZIE = 3  # sekundy
@@ -27,8 +27,9 @@ MARTWA_STREFA = 0.25
 CZAS_PODPOWIEDZI = 12
 
 PODPOWIEDZ_GRY = (
-    "Gracz 1: A, D, W, cios S    Gracz 2: strzałki, cios w dół    "
-    "Tab: ustaw platformy    F11: pełny ekran    Esc: wyjście"
+    "G1: A D W, S kucanie, C cios    "
+    "G2: strzałki, przecinek cios    "
+    "Tab: platformy    F11: ekran    Esc: wyjście"
 )
 PODPOWIEDZ_EDYTORA = (
     "USTAWIANIE    środek: przesuń    krawędź: zmień rozmiar    "
@@ -42,6 +43,13 @@ def ruch_pada(pad):
         return pad.get_hat(0)[0]
     os_x = pad.get_axis(0) if pad.get_numaxes() else 0
     return max(-1, min(os_x, 1)) if abs(os_x) > MARTWA_STREFA else 0
+
+
+def pad_kuca(pad):
+    """Krzyżak lub lewa gałka w dół."""
+    if pad.get_numhats() and pad.get_hat(0)[1] < 0:
+        return True
+    return pad.get_numaxes() > 1 and pad.get_axis(1) > 0.5
 
 
 class Gra:
@@ -88,8 +96,8 @@ class Gra:
             elif z.key == pygame.K_F11:
                 pygame.display.toggle_fullscreen()
             elif not self.edycja and not self.koniec:
-                for gracz, klawisze, cios in zip(self.gracze, KLAWISZE, KLAWISZE_CIOSU):
-                    if z.key == klawisze[2]:
+                for gracz, (_, _, skok, _, cios) in zip(self.gracze, KLAWISZE):
+                    if z.key == skok:
                         gracz.skocz()
                     elif z.key == cios:
                         gracz.uderz()
@@ -116,11 +124,16 @@ class Gra:
                 self.edytor.pusc()
 
     def ruch_gracza(self, numer, wcisniete):
-        lewo, prawo, _ = KLAWISZE[numer]
+        lewo, prawo = KLAWISZE[numer][:2]
         ruch = wcisniete[prawo] - wcisniete[lewo]
         if not ruch and numer < len(self.pady):
             ruch = ruch_pada(self.pady[numer])
         return ruch
+
+    def czy_kuca(self, numer, wcisniete):
+        if wcisniete[KLAWISZE[numer][3]]:
+            return True
+        return numer < len(self.pady) and pad_kuca(self.pady[numer])
 
     def krok(self):
         self.czas += KROK
@@ -133,7 +146,10 @@ class Gra:
             return
         wcisniete = pygame.key.get_pressed()
         for gracz in self.gracze:
-            gracz.krok(self.ruch_gracza(gracz.numer, wcisniete), self.platformy)
+            gracz.krok(
+                self.ruch_gracza(gracz.numer, wcisniete), self.platformy,
+                self.czy_kuca(gracz.numer, wcisniete),
+            )
         rozstrzygnij_ciosy(self.gracze, self.platformy)
         self.sprawdz_koniec()
 
@@ -194,28 +210,39 @@ class Gra:
         cialo = g.cialo.move(przesuniecie)
         x, dol, gora = cialo.centerx, cialo.bottom, cialo.top
         biodra, barki = (x, dol - 24), (x, gora + 24)
-        if not g.na_ziemi:
-            nogi, rece = (-11, 11), (-15, 15)
-            y_stop, y_dloni = dol - 5, gora + 14
-        elif g.vx:
-            wymach = math.sin(g.droga / 16)
-            nogi, rece = (13 * wymach, -13 * wymach), (-12 * wymach, 12 * wymach)
-            y_stop, y_dloni = dol - 2, gora + 38
-        else:
-            nogi, rece = (-8, 8), (-10, 10)
-            y_stop, y_dloni = dol - 2, gora + 42
+        if g.kuca:
+            biodra, barki = (x - 4 * g.zwrot, dol - 9), (x, gora + 19)
 
         def linia(a, b):
             pygame.draw.line(self.ekran, g.kolor, a, b, 4)
 
         linia(biodra, barki)
-        for dx in nogi:
-            linia(biodra, (x + dx, y_stop))
+        if g.kuca:
+            for dx in (-12, 12):  # ugięte nogi: kolano i stopa
+                kolano = (x + dx, dol - 13)
+                linia(biodra, kolano)
+                linia(kolano, (x + dx * 0.6, dol - 2))
+            y_dloni = dol - 8
+            rece = (-9, 9)
+        else:
+            if not g.na_ziemi:
+                nogi, rece = (-11, 11), (-15, 15)
+                y_stop, y_dloni = dol - 5, gora + 14
+            elif g.vx:
+                wymach = math.sin(g.droga / 16)
+                nogi, rece = (13 * wymach, -13 * wymach), (-12 * wymach, 12 * wymach)
+                y_stop, y_dloni = dol - 2, gora + 38
+            else:
+                nogi, rece = (-8, 8), (-10, 10)
+                y_stop, y_dloni = dol - 2, gora + 42
+            for dx in nogi:
+                linia(biodra, (x + dx, y_stop))
+
         if g.bije():
-            piesc = (x + g.zwrot * 40, gora + 24)
+            piesc = (x + g.zwrot * 40, gora + (19 if g.kuca else 24))
             linia(barki, piesc)
             pygame.draw.circle(self.ekran, g.kolor, piesc, 6)
-            linia(barki, (x - g.zwrot * 10, gora + 40))
+            linia(barki, (x - g.zwrot * 10, barki[1] + 14))
         else:
             for dx in rece:
                 linia(barki, (x + dx, y_dloni))
