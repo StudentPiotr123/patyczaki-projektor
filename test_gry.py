@@ -275,6 +275,17 @@ class TestKsztaltow(unittest.TestCase):
                 self.assertAlmostEqual(abs(self.g.cialo.centerx - start[0]), 165, delta=1)
                 self.assertGreater((self.g.cialo.centery - start[1]) * ruch, 60)
 
+    def test_zjazd_ze_skosu_na_podloge_bez_odrywania(self):
+        for kat_deski, x, ruch in [(35, 790, 1), (145, 510, -1), (60, 720, 1)]:
+            with self.subTest(kat=kat_deski):
+                mapa = [self.podloga, Platforma((340, 500, 600, 30), kat=kat_deski)]
+                self.g.cialo.midbottom = (x, 0)
+                for _ in range(300):
+                    self.g.krok(0, mapa)
+                for _ in range(200):
+                    self.g.krok(ruch, mapa)
+                    self.assertTrue(self.g.na_ziemi)
+
     def test_skok_ze_skosu(self):
         skos = Platforma((300, 385, 600, 30), kat=25)
         self.postaw(500, [skos], 300)

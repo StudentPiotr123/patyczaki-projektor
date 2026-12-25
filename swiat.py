@@ -210,13 +210,16 @@ class Patyczak:
         self.cialo = wyzej
         return True
 
-    def _trzymaj_sie_skosu(self, przeszkody):
-        """Przy schodzeniu w dół patyczak nie odrywa się od skosu."""
+    def _trzymaj_sie_skosu(self, przed_krokiem, przeszkody):
+        """Schodząc ze skosu, także na płaską podłogę, patyczak się nie odrywa."""
+        pod_stopami = przed_krokiem.move(0, 1)
+        if not any(not zwykly(p) and koliduje(pod_stopami, p) for p in przeszkody):
+            return
         nizej = self.cialo.move(0, PROG)
         powierzchnie = [
-            zakres_y(p, nizej.left, nizej.right)[0]
+            p.top if zwykly(p) else zakres_y(p, nizej.left, nizej.right)[0]
             for p in przeszkody
-            if not zwykly(p) and koliduje(nizej, p)
+            if koliduje(nizej, p)
         ]
         if not powierzchnie or min(powierzchnie) < self.cialo.bottom - 0.01:
             return
@@ -292,7 +295,7 @@ class Patyczak:
                     self.cialo.top = dol
                 self.vy = 0.0
         if stal and spada and not self.na_ziemi:
-            self._trzymaj_sie_skosu(przeszkody)
+            self._trzymaj_sie_skosu(przed_krokiem, przeszkody)
 
         # W klinie między figurami patyczak zostaje tam, gdzie był.
         skosy = [p for p in przeszkody if not zwykly(p)]
