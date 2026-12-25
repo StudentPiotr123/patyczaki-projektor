@@ -6,12 +6,12 @@ Każdy agent czyta ten plik przed pracą i aktualizuje go po pracy. Opisuje stan
 
 ## W skrócie
 
-Wersja 0.6.0 działa: jedna plansza, platformy ustawiane myszką i dwa patyczaki, które skaczą i walczą.
+Wersja 0.7.0 działa: jedna plansza, platformy ustawiane myszką i dwa płynnie animowane patyczaki, które skaczą i walczą.
 
 ## Uruchamianie
 
 - Gra: dwuklik w `graj.bat` albo `.\.venv\Scripts\python.exe gra.py`.
-- Testy: `.\.venv\Scripts\python.exe -m unittest` (30 testów, wszystkie przeszły 2026-12-25).
+- Testy: `.\.venv\Scripts\python.exe -m unittest` (37 testów gry i animacji, wszystkie przeszły 2026-12-25).
 
 ## Sterowanie
 
@@ -21,14 +21,18 @@ Wersja 0.6.0 działa: jedna plansza, platformy ustawiane myszką i dwa patyczaki
 - Walka: 10 ciosów wygrywa rundę, przez przeszkodę nie da się uderzyć, nowa runda po 3 s. Upadek nie odbiera życia.
 - Krawędzie planszy są połączone: wyjście z boku, z dołu lub z góry przenosi na przeciwną stronę.
 - Wybicie: skok w powietrzu tuż przy boku przeszkody wyrzuca w górę i od niej. Można tak wielokrotnie, także od tej samej ściany.
-- Tab: ustawianie platform (wyjście z ustawiania zaczyna nową rundę). F11: pełny ekran. Esc: wyjście.
+- Tab: ustawianie platform (wyjście z ustawiania zaczyna nową rundę). F2: zwolnione tempo do oglądania ruchów. F11: pełny ekran. Esc: wyjście.
 - Ustawianie: środek przesuwa, krawędź lub róg zmienia rozmiar, przeciągnięcie w pustym miejscu rysuje nową platformę, prawy przycisk usuwa.
 
 ## Budowa kodu
 
 - `swiat.py`: zasady bez rysowania (ruch, zderzenia, walka, edytor, zapis mapy). Stałe na górze pliku regulują skok i prędkość.
-- `gra.py`: okno, sterowanie, rysowanie.
-- `test_gry.py`: testy.
+- `gra.py`: okno, sterowanie, rysowanie planszy i zatrzymanie przy trafieniu (stałe `STOP_...`).
+- `animacje.py`: szkielet, pozy, ciosy, bezwładne ciało i efekty. Tylko obserwuje patyczaki, nie zmienia zasad. Pozy i ciosy to tabele liczb na górze pliku (`CIOSY`, `GARDA`, `BIEG_STOPA`).
+- Kolejny cios w ciągu 0,8 s to następny z serii; różnią się tylko wyglądem.
+- Plansza nie może się trząść, bo musi pasować do prawdziwych przedmiotów.
+- `test_gry.py`, `test_animacji.py`: testy. Test losowej walki pilnuje, żeby kończyny nie przeskakiwały.
+- Folder `animacje/`: robocza kopia, z której powstały animacje; tylko na dysku, nie dodawać do gita.
 - `mapa.json`: mapa ustawiona na danym komputerze, poza gitem. Usunięcie pliku przywraca mapę domyślną.
 - Platformy to na razie tylko prostokąty. Ruch liczy własny prosty kod, `pymunk` nie jest jeszcze używany.
 
@@ -52,5 +56,6 @@ Wersja 0.6.0 działa: jedna plansza, platformy ustawiane myszką i dwa patyczaki
 
 - Sprawdzić grę z prawdziwym kontrolerem i projektorem (jeszcze nie sprawdzone, także numer przycisku ciosu).
 - Zagrać w dwie osoby i dopasować siłę, zasięg i tempo ciosów (stałe na górze `swiat.py`).
+- Ocenić na żywo tempo i wygląd animacji (dotąd sprawdzane na pojedynczych klatkach).
 - Rozważyć inne kształty niż prostokąt, np. koło.
 - Dodać link do inspiracji w `CLAUDE.md`.
