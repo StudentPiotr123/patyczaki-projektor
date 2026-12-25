@@ -11,14 +11,14 @@ Wersja 0.13.0 działa: menu, mecze do kilku wygranych rund, zapisywane mapy, pla
 ## Uruchamianie
 
 - Gra: dwuklik w `graj.bat` albo `.\.venv\Scripts\python.exe gra.py`.
-- Testy: `.\.venv\Scripts\python.exe -m unittest` (180 testów gry, animacji, dźwięków, menu, broni i gry wieloosobowej, wszystkie przeszły 2026-12-25). Szybciej: każdy moduł `test_...` osobno i równolegle.
+- Testy: `.\.venv\Scripts\python.exe -m unittest` (220 testów, wszystkie przeszły 2026-12-25). Szybciej: każdy moduł `test_...` osobno i równolegle.
 - Samo menu do obejrzenia: `.\.venv\Scripts\python.exe menu.py`.
 
 ## Sterowanie
 
 - Gracz 1: A i D ruch, W skok, S kucanie, C cios. Gracz 2: strzałki (góra skok, dół kucanie), przecinek cios.
-- Kontrolery: lewa gałka lub krzyżak (w dół kucanie), przycisk 0 skok (zwykle A), 2 cios (X), 7 powrót do menu (Start). Przy 2 graczach pierwszy podłączony steruje graczem 1, drugi graczem 2.
-- Gracze 3 i 4 grają tylko na kontrolerach. Przy 3-4 graczach kontrolery trafiają kolejno do gracza 3, 4 (jeśli gra), 1 i 2, więc 3 osoby wystarczy obsłużyć jednym padem i klawiaturą. Bez kontrolera dla gracza 3 lub 4 menu to pisze i mecz nie rusza; po odłączeniu w walce następna runda czeka na kontroler.
+- Kontrolery: lewa gałka lub krzyżak (w dół kucanie), przycisk 0 skok (zwykle A), 2 cios (X), 7 powrót do menu (Start). Pady PlayStation i Switch zgłaszają krzyżak jako przyciski 11-14, a Start jako 6; gra rozpoznaje je po braku krzyżaka i co najmniej 15 przyciskach. Inne pady mogą mieć inne numery przycisków. Przy 2 graczach pierwszy podłączony steruje graczem 1, drugi graczem 2.
+- Gracze 3 i 4 grają tylko na kontrolerach. Przy 3-4 graczach kontrolery trafiają kolejno do gracza 3, 4 (jeśli gra), 1 i 2, więc 3 osoby wystarczy obsłużyć jednym padem i klawiaturą. Bez kontrolera dla gracza 3 lub 4 menu to pisze i mecz nie rusza; po odłączeniu w walce następna runda czeka na kontroler. W trakcie meczu odłączony kontroler zostawia wolne miejsce (`None` w `gra.pady`), więc pozostali zachowują swoje postacie, a podłączony ponownie wraca do tego samego gracza. Jeśli dla gracza 3 lub 4 brakuje kontrolera, a ma go ktoś grający też na klawiaturze, następna runda przesuwa przydział.
 - Kucanie: tylko na ziemi, wolny chód, pod niskim sufitem nie da się wstać. Cios stojącego nie trafia kucającego, cios z kucków trafia.
 - Menu: strzałki lub WSAD, Enter lub spacja, Esc wstecz; myszka; kontroler: krzyżak lub gałka, 0 wybiera, 1 cofa.
 - Mecz: wygrywa, kto pierwszy zdobędzie ustaloną liczbę rund (domyślnie 3, w ustawieniach 1 do 9). Remis nie daje punktu.
@@ -34,14 +34,17 @@ Wersja 0.13.0 działa: menu, mecze do kilku wygranych rund, zapisywane mapy, pla
 ## Budowa kodu
 
 - `swiat.py`: zasady bez rysowania (ruch, zderzenia, walka, edytor, zapis mapy). Stałe na górze pliku regulują skok i prędkość.
+- Zderzenia w każdym kroku używają `przeszkody_w_grze` w `swiat.py`: platformy z kopiami za krawędziami, bez dalekich kopii i zapamiętane. `zawiniete` daje wszystkie kopie.
+- Zapis mapy idzie najpierw do pliku obok, więc przerwany nie niszczy poprzedniej. Gdy się nie uda, gra działa dalej i pisze o tym na ekranie.
 - `ksztalty.py`: elipsy i obrócone prostokąty. Zwykły prostokąt to `pygame.Rect`; inna figura to `Platforma` (Rect z `ksztalt` i `kat`), której rect NIE jest obwiednią, więc do zderzeń i rysowania służą funkcje z tego modułu.
 - `menu.py`: menu, `Mecz`, `Ustawienia`, `Mapy` i patyczaki w tle. Opis interfejsu jest na górze pliku. Liczba graczy to `menu.liczba_graczy`; gra tworzy tylu patyczaków (`stworz_graczy`), przydział padów to `kolejnosc_padow` w `gra.py`, a start `rozstaw` w `swiat.py`.
 - Kolory i nazwy graczy są w `menu.py` (`KOLORY`), a wybór w `ustawienia.json`. Nazwane mapy są w folderze `mapy/`. Oba poza gitem, obok `mapa.json`.
 - W testach `Gra(plik, od_razu=True)` pomija menu; ustawienia i mapy powstają obok podanego pliku, więc testy nie ruszają danych gracza.
 - `gra.py`: okno, sterowanie, rysowanie planszy i zatrzymanie przy trafieniu (stałe `STOP_...`).
 - `bronie.py`: zasady broni bez rysowania; opis interfejsu i wszystkie liczby są na górze pliku. `gra.py` woła `krok()` po ruchu graczy, a przed `rozstrzygnij_ciosy`, i bierze dźwięki oraz trafienia ze zwróconych zdarzeń.
+- Miejsca lądowania broni liczą się w `Bronie.nowa_runda(gracze, platformy)`, przed walką, i są pamiętane dla tej samej mapy i startów (do 0,1 s liczenia).
 - Broń ląduje tylko tam, gdzie gracze mogą dojść (`osiagalne` w `bronie.py`, przybliżenie ruchu z `swiat.py`). Po zmianie wysokości skoku popraw też `WYSOKOSC_SKOKU` w `bronie.py`.
-- `bronie_grafika.py`: kształty broni (`KSZTALTY`), broń na planszy, pociski i licznik użyć. Broń w ręce rysują `Animator` i `Malarz` na podstawie `anim.bron`; trzymanie i ruchy są w `animacje.py` (`TRZYMANIE`, `ruch_broni`). Zasięg na obrazie liczy się ze stałych w `bronie.py`.
+- `bronie_grafika.py`: kształty broni (`KSZTALTY`), broń na planszy, pociski i licznik użyć. Broń w ręce rysują `Animator` i `Malarz` na podstawie `anim.bron`; trzymanie i ruchy są w `animacje.py` (`TRZYMANIE`, `ruch_broni`). Zasięg na obrazie liczy się ze stałych w `bronie.py`. Bazooka leży na ramieniu; wybuch to klasa `Wybuch` w `animacje.py`, a animator rozpoznaje trafienie wybuchem po `efekty.niedawny_wybuch` i odrzucie powyżej 400 (`ODRZUT_WYBUCHU` musi zostać większy).
 - Spadająca broń wisi na spadochronie i jest ciemna, gotowa do podniesienia jest jasna z zielonym znacznikiem. Kreski nad głową to pozostałe użycia. Broń, która wypadła z ręki, to tylko efekt; nie da się jej podnieść.
 - `animacje.py`: szkielet, pozy, ciosy, bezwładne ciało i efekty. Tylko obserwuje patyczaki, nie zmienia zasad. Pozy i ciosy to tabele liczb na górze pliku (`CIOSY`, `GARDA`, `BIEG_STOPA`).
 - `dzwieki.py`: dźwięki i muzyka, wszystko generowane kodem (bez licencji z zewnątrz). Gotowe pliki są w folderze `dzwieki/`; po zmianie brzmienia uruchom `dzwieki.py --generuj`. Samo `dzwieki.py` odtwarza wszystko po kolei. Bez karty dźwiękowej gra działa po cichu.
@@ -49,7 +52,7 @@ Wersja 0.13.0 działa: menu, mecze do kilku wygranych rund, zapisywane mapy, pla
 - Muzyka gra w menu i w walce, w ustawianiu platform jest cisza.
 - Kolejny cios w ciągu 0,8 s to następny z serii; różnią się tylko wyglądem.
 - Plansza nie może się trząść, bo musi pasować do prawdziwych przedmiotów.
-- `test_gry.py`, `test_animacji.py`, `test_dzwiekow.py`, `test_menu.py`, `test_bronie.py`, `test_bronie_grafika.py`, `test_graczy.py`, `test_bazooki.py`: testy. Test losowej walki pilnuje, żeby kończyny nie przeskakiwały.
+- `test_gry.py`, `test_animacji.py`, `test_dzwiekow.py`, `test_menu.py`, `test_bronie.py`, `test_bronie_grafika.py`, `test_graczy.py`, `test_poprawek.py`, `test_bazooki.py`: testy. Test losowej walki pilnuje, żeby kończyny nie przeskakiwały.
 - Folder `animacje/`: robocza kopia, z której powstały animacje; tylko na dysku, nie dodawać do gita.
 - `mapa.json`: mapa ustawiona na danym komputerze, poza gitem. Usunięcie pliku przywraca mapę domyślną.
 - Po skosie da się wejść do ok. 60 stopni; bardziej stromy działa jak ściana. Mapa z figurami nie wczyta się w wersji starszej niż 0.9.0.
@@ -74,6 +77,7 @@ Wersja 0.13.0 działa: menu, mecze do kilku wygranych rund, zapisywane mapy, pla
 ## Do zrobienia
 
 - Sprawdzić grę z prawdziwym kontrolerem i projektorem (jeszcze nie sprawdzone, także numer przycisku ciosu).
+- Do decyzji autora: na zupełnie pustej mapie runda może się nie skończyć, bo po pierwszym trafieniu gracze spadają równie szybko na różnych wysokościach i nie mogą się już dosięgnąć. Pomaga Tab albo Esc.
 - Zagrać w dwie osoby i dopasować siłę, zasięg i tempo ciosów (stałe na górze `swiat.py`).
 - Ocenić na żywo tempo i wygląd animacji (dotąd sprawdzane na pojedynczych klatkach).
 - Ocenić ze słuchu brzmienie i głośność dźwięków, także na głośnikach projektora (w grze: Ustawienia, domyślne w `menu.py`).

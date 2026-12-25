@@ -15,7 +15,7 @@ from menu import (
 )
 from swiat import (
     KROK, MAKS_ZYCIE, PRZESUNIECIA, SZEROKOSC, WYSOKOSC, Edytor, Patyczak,
-    rozstaw, rozstrzygnij_ciosy, wczytaj_mape, wynik_rundy, zapisz_mape, zawiniete,
+    przeszkody_w_grze, rozstaw, rozstrzygnij_ciosy, wczytaj_mape, wynik_rundy, zapisz_mape,
 )
 
 PLIK_MAPY = Path(__file__).with_name("mapa.json")
@@ -28,6 +28,10 @@ KLAWISZE = [
     (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP, pygame.K_DOWN, pygame.K_COMMA),
 ]
 PRZYCISK_SKOKU, PRZYCISK_CIOSU, PRZYCISK_MENU = 0, 2, 7
+# Pady PlayStation i Switch zgłaszają krzyżak jako zwykłe przyciski, a Start ma inny numer
+# (7 to u nich wciśnięcie lewej gałki).
+PRZYCISK_MENU_BEZ_KRZYZAKA = 6
+PRZYCISKI_KRZYZAKA = {11: (0, 1), 12: (0, -1), 13: (-1, 0), 14: (1, 0)}
 PRZERWA_PO_RUNDZIE = 3  # sekundy
 MARTWA_STREFA = 0.25
 CZAS_PODPOWIEDZI = 12
@@ -48,17 +52,31 @@ PODPOWIEDZ_EDYTORA = (
 )
 
 
+def krzyzak_z_przyciskow(pad):
+    return not pad.get_numhats() and pad.get_numbuttons() > max(PRZYCISKI_KRZYZAKA)
+
+
+def krzyzak(pad):
+    """(x, y) krzyżaka: x w prawo, y w górę."""
+    if pad.get_numhats():
+        return pad.get_hat(0)
+    if not krzyzak_z_przyciskow(pad):
+        return 0, 0
+    wcisniete = [k for nr, k in PRZYCISKI_KRZYZAKA.items() if pad.get_button(nr)]
+    return sum(x for x, _ in wcisniete), sum(y for _, y in wcisniete)
+
+
 def ruch_pada(pad):
     """Kierunek z krzyżaka lub lewej gałki pada, od -1 do 1."""
-    if pad.get_numhats() and pad.get_hat(0)[0]:
-        return pad.get_hat(0)[0]
+    if x := krzyzak(pad)[0]:
+        return x
     os_x = pad.get_axis(0) if pad.get_numaxes() else 0
     return max(-1, min(os_x, 1)) if abs(os_x) > MARTWA_STREFA else 0
 
 
 def pad_kuca(pad):
     """Krzyżak lub lewa gałka w dół."""
-    if pad.get_numhats() and pad.get_hat(0)[1] < 0:
+    if krzyzak(pad)[1] < 0:
         return True
     return pad.get_numaxes() > 1 and pad.get_axis(1) > 0.5
 
@@ -111,7 +129,10 @@ class Gra:
         self.kursor = (0, 0)  # ostatnia pozycja myszy w edytorze
         self.dziala = True
         self.czas = 0.0
-        self.pady = []  # w kolejności podłączenia; kto który dostaje: kolejnosc_padow()
+        # W kolejności podłączenia; kto który dostaje: kolejnosc_padow().
+        # None: pad odłączony w trakcie meczu, jego miejsce czeka na ponowne podłączenie.
+        self.pady = []
+        self.blad_zapisu = False
         self.dzwieki = Dzwieki()
         self.menu = Menu(
             self.dzwieki, None,
@@ -142,10 +163,49 @@ class Gra:
                 return pad
         return None
 
+    def pad_zdarzenia(self, z):
+        for pad in self.pady:
+            if pad and pad.get_instance_id() == z.instance_id:
+                return pad
+        return None
+
+    def podlacz_pad(self, z):
+        try:
+            pad = pygame.joystick.Joystick(z.device_index)
+        except pygame.error:
+            return  # zdążył się odłączyć
+        if any(p and p.get_instance_id() == pad.get_instance_id() for p in self.pady):
+            return
+        if None in self.pady:
+            self.pady[self.pady.index(None)] = pad
+        else:
+            self.pady.append(pad)
+        self.menu.liczba_padow = len(self.pady) - self.pady.count(None)
+
+    def odlacz_pad(self, z):
+        # W meczu pozostali zachowują swoje postacie.
+        self.pady = [
+            None if p and p.get_instance_id() == z.instance_id else p for p in self.pady
+        ]
+        if not self.mecz_trwa:
+            self.zsun_pady()
+        self.menu.liczba_padow = len(self.pady) - self.pady.count(None)
+
+    def zsun_pady(self):
+        self.pady = [p for p in self.pady if p]
+
+    def bez_pada(self):
+        """Numery (od 1) graczy, którymi w tej chwili nie ma czym sterować."""
+        return [
+            g.numer + 1 for g in self.gracze
+            if g.numer >= GRACZE_Z_KLAWIATURA and not self.pad_gracza(g.numer)
+        ]
+
     def otworz_menu(self, ekran="start", wybrany=0):
         """Wraca do menu; rozpoczęty mecz przepada."""
         self.w_menu = True
         self.edycja = self.mecz_trwa = False
+        self.zsun_pady()
         self.menu.pokaz(ekran, wybrany)
         self.dzwieki.start_muzyki()
 
@@ -193,6 +253,8 @@ class Gra:
     def nowa_runda(self):
         self.koniec = None  # napis po rundzie; None = walka trwa
         self.do_nowej_rundy = 0.0
+        if self.bez_pada():
+            self.zsun_pady()  # wolny pad przechodzi do gracza, który nie ma czym grać
         self.stop = 0.0  # ile jeszcze trwa zatrzymanie na trafieniu
         self.paski = [float(MAKS_ZYCIE)] * len(self.gracze)
         for gracz in self.gracze:
@@ -200,16 +262,23 @@ class Gra:
         rozstaw(self.gracze, self.platformy)
         for gracz in self.gracze:
             gracz.zwrot = 1 if gracz.cialo.centerx < SZEROKOSC / 2 else -1
-        self.bronie.nowa_runda()
+        self.bronie.nowa_runda(self.gracze, self.platformy)
         for anim, gracz in zip(self.animatory, self.gracze):
             anim.resetuj(gracz)
         self.dzwieki.graj("runda")
         self.dzwieki.start_muzyki()
 
     def zakoncz_edycje(self):
-        self.edytor.pusc()
         self.edycja = False
-        zapisz_mape(self.plik_mapy, self.platformy)
+        self.zapisz()
+
+    def zapisz(self):
+        self.edytor.pusc()
+        try:
+            zapisz_mape(self.plik_mapy, self.platformy)
+            self.blad_zapisu = False
+        except OSError:
+            self.blad_zapisu = True  # gramy dalej, a napis mówi, co się stało
 
     def przelacz_edycje(self):
         if not self.edycja:
@@ -231,15 +300,13 @@ class Gra:
 
     def obsluz(self, z):
         if z.type == pygame.JOYDEVICEADDED:
-            self.pady.append(pygame.joystick.Joystick(z.device_index))
-            self.menu.liczba_padow = len(self.pady)
+            self.podlacz_pad(z)
         elif z.type == pygame.JOYDEVICEREMOVED:
-            self.pady = [p for p in self.pady if p.get_instance_id() != z.instance_id]
-            self.menu.liczba_padow = len(self.pady)
+            self.odlacz_pad(z)
         elif z.type == pygame.KEYDOWN and z.key == pygame.K_F11:
             pygame.display.toggle_fullscreen()
         elif self.w_menu:
-            self.wykonaj(self.menu.obsluz(z))
+            self.wykonaj(self.menu.obsluz(self.zdarzenie_dla_menu(z)))
         elif z.type == pygame.QUIT:
             self.dziala = False
         elif z.type == pygame.KEYDOWN:
@@ -261,7 +328,7 @@ class Gra:
                         gracz.skocz()
                     elif z.key == cios:
                         gracz.uderz()
-        elif z.type == pygame.JOYBUTTONDOWN and z.button == PRZYCISK_MENU:
+        elif z.type == pygame.JOYBUTTONDOWN and z.button == self.przycisk_menu(z):
             self.wroc_do_menu()
         elif z.type == pygame.JOYBUTTONDOWN and not self.edycja and not self.koniec:
             for gracz in self.gracze:
@@ -286,6 +353,21 @@ class Gra:
                 self.edytor.przeciagnij(z.pos)
             elif z.type == pygame.MOUSEBUTTONUP and z.button == 1:
                 self.edytor.pusc()
+
+    def przycisk_menu(self, z):
+        pad = self.pad_zdarzenia(z)
+        return PRZYCISK_MENU_BEZ_KRZYZAKA if pad and krzyzak_z_przyciskow(pad) else PRZYCISK_MENU
+
+    def zdarzenie_dla_menu(self, z):
+        """Krzyżak złożony z przycisków zamienia na zwykły."""
+        if z.type == pygame.JOYBUTTONDOWN and z.button in PRZYCISKI_KRZYZAKA:
+            pad = self.pad_zdarzenia(z)
+            if pad and krzyzak_z_przyciskow(pad):
+                return pygame.Event(
+                    pygame.JOYHATMOTION, instance_id=z.instance_id, hat=0,
+                    value=PRZYCISKI_KRZYZAKA[z.button],
+                )
+        return z
 
     def ruch_gracza(self, numer, wcisniete):
         ruch = 0
@@ -374,7 +456,7 @@ class Gra:
         return [z for z in zdarzenia if z.typ == "trafienie"]
 
     def animuj(self, stop=False):
-        przeszkody = zawiniete(self.platformy)
+        przeszkody = przeszkody_w_grze(self.platformy)
         for gracz, anim in zip(self.gracze, self.animatory):
             a = gracz.cialo
             # Gardę unosi się, gdy któryś żywy przeciwnik jest blisko.
@@ -435,9 +517,12 @@ class Gra:
             rysuj_wynik(self.ekran, self.menu.mecz, self.menu.kolory())
             if self.koniec:
                 self.rysuj_koniec()
-            if self.menu.brakuje_padow():
-                napis(self.ekran, opis_braku(self.menu.brakuje_padow()), 32, KOLOR_EDYTORA,
+            if brak := self.bez_pada():
+                napis(self.ekran, opis_braku(brak), 32, KOLOR_EDYTORA,
                       center=(SZEROKOSC // 2, 190))
+        if self.blad_zapisu:
+            napis(self.ekran, "Nie udało się zapisać mapy na dysku.", 32, KOLOR_EDYTORA,
+                  center=(SZEROKOSC // 2, 230))
         if self.edycja:
             self.rysuj_napis(PODPOWIEDZ_EDYTORA, KOLOR_EDYTORA)
         elif self.czas < CZAS_PODPOWIEDZI:
@@ -494,8 +579,7 @@ class Gra:
                 zalegle -= KROK
             self.rysuj(zalegle / KROK)
             pygame.display.flip()
-        self.edytor.pusc()
-        zapisz_mape(self.plik_mapy, self.platformy)
+        self.zapisz()
         pygame.quit()
 
 

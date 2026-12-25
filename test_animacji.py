@@ -17,12 +17,12 @@ from animacje import (
     Efekty, poza_biegu, szkielet,
 )
 from bronie import (
-    MIECZ, PISTOLET, RODZAJE, WLOCZNIA, Bronie, Trzymana, obszar_ataku, wysokosc_ataku,
+    BAZOOKA, MIECZ, PISTOLET, PROMIEN_WYBUCHU, RODZAJE, WLOCZNIA, WYLOT_LUFY, Bronie, Trzymana, obszar_ataku, wysokosc_ataku,
 )
 from bronie_grafika import DLUGOSC
 from ksztalty import ELIPSA, Platforma, wypchniecie, zakres_y
 from gra import Gra
-from swiat import SZEROKOSC, Patyczak
+from swiat import SZEROKOSC, WYSOKOSC, Patyczak
 
 
 class TestAnimacji(unittest.TestCase):
@@ -247,8 +247,135 @@ class TestBroni(unittest.TestCase):
                 if random.random() < 0.7:
                     random.choice((self.g.skocz, self.g.uderz))()
             self.krok(vx=vx, kuca=kuca)
+            if i % 300 == 150 and self.g.zycie > 0:
+                self.efekty.wybuch(self.g.cialo.centerx + 30, self.g.cialo.centery, 100)
+                self.g.zycie = 100
+                self.g.oberwij(-1)
+                self.g.odrzut, self.g.vy = -650, -380
+            self.efekty.krok()
             skok = max(math.dist(p, q) for p, q in zip(self.anim.stawy, self.anim.p_stawy))
             self.assertLess(skok, 22, f"{self.anim.stan}, krok {i}")
+
+
+    def test_bazooka_strzela_z_konca_lufy_i_odrzuca(self):
+        for kuca in (False, True):
+            for zwrot in (1, -1):
+                with self.subTest(kuca=kuca, zwrot=zwrot):
+                    self.setUp()
+                    self.g.zwrot = zwrot
+                    self.daj(BAZOOKA)
+                    self.kroki(40, kuca=kuca)
+                    self.g.uderz()
+                    self.krok(kuca=kuca)
+                    self.assertTrue(any(c[0] == "dym" for c in self.efekty.czastki))
+                    self.assertTrue(all(  # podmuch leci do tyłu
+                        (c[1] - self.g.cialo.centerx) * zwrot < 0 for c in self.efekty.czastki))
+                    self.kroki(1, kuca=kuca)
+                    wylot = (self.czubek()[0] - self.g.cialo.centerx) * zwrot
+                    self.assertAlmostEqual(wylot, WYLOT_LUFY, delta=9)
+                    self.kroki(10, kuca=kuca)
+                    self.assertLess(self.anim.kat_broni, -0.25)  # lufę podrzuca
+                    self.kroki(200, kuca=kuca)
+                    self.assertGreater(self.anim.kat_broni, -0.2)
+
+    def test_wybuch_odrzuca_pokonanego_dalej_niz_cios(self):
+        drogi = []
+        for wybuch in (False, True):
+            self.setUp()
+            self.podloga = [pygame.Rect(0, 600, SZEROKOSC, 40)]
+            self.g.zycie = 10
+            self.g.oberwij(1)
+            self.anim.oberwie_mocno = True
+            if wybuch:
+                self.efekty.wybuch(360, 570, PROMIEN_WYBUCHU)
+                self.g.odrzut, self.g.vy = 650, -380
+            najdalej = 0
+            for _ in range(90):
+                self.anim.krok(self.g, self.podloga)
+                najdalej = max(najdalej, self.anim.baza[0] - 400)
+            drogi.append(najdalej)
+        self.assertGreater(drogi[1], 1.4 * drogi[0])
+
+    def test_zywy_po_wybuchu_koziolkuje_i_wraca(self):
+        self.g.oberwij(-1)
+        self.efekty.wybuch(440, 570, PROMIEN_WYBUCHU)
+        self.g.odrzut, self.g.vy = -650, -380
+        self.kroki(20)
+        self.assertGreater(abs(self.anim.obrot), 0.8)
+        for _ in range(200):
+            self.krok()
+            skok = max(math.dist(p, q) for p, q in zip(self.anim.stawy, self.anim.p_stawy))
+            self.assertLess(skok, 22, self.anim.stan)
+        self.assertEqual(self.anim.stan, "stoi")
+
+
+class TestWybuchu(unittest.TestCase):
+    def setUp(self):
+        random.seed(4)
+        self.efekty = Efekty()
+        self.ekran = pygame.Surface((SZEROKOSC, WYSOKOSC))
+
+    def rysuj(self):
+        self.ekran.fill("black")
+        self.efekty.rysuj(self.ekran)
+
+    def jasne(self, ramka):
+        lewa, gora, szerokosc, wysokosc = ramka
+        return sum(
+            max(self.ekran.get_at((x, y))[:3]) > 60
+            for x in range(lewa, lewa + szerokosc, 4) for y in range(gora, gora + wysokosc, 4))
+
+    def test_znika_po_okolo_sekundzie(self):
+        self.efekty.wybuch(600, 300, 100)
+        for _ in range(130):
+            self.efekty.krok()
+        self.rysuj()
+        self.assertFalse(self.efekty.wybuchy)
+        self.assertEqual(self.jasne((400, 100, 400, 400)), 0)
+
+    def test_fala_konczy_sie_na_promieniu_razenia(self):
+        self.efekty.wybuch(600, 300, 100)
+        self.efekty.wybuchy[0].iskry = self.efekty.wybuchy[0].odlamki = []
+        for i in range(60):
+            self.efekty.krok()
+            self.rysuj()
+            if i == 20:
+                self.assertGreater(max(self.ekran.get_at((600 + d, 300))[0]
+                                       for d in range(97, 102)), 150)
+            for dx, dy in ((104, 0), (-104, 0), (0, 104), (0, -104)):
+                self.assertEqual(self.ekran.get_at((600 + dx, 300 + dy))[:3], (0, 0, 0))
+
+    def test_przy_krawedzi_widac_po_obu_stronach(self):
+        self.efekty.wybuch(10, 300, 100)
+        for _ in range(15):
+            self.efekty.krok()
+        self.rysuj()
+        self.assertGreater(self.jasne((0, 200, 100, 200)), 80)
+        self.assertGreater(self.jasne((SZEROKOSC - 85, 200, 85, 200)), 80)
+
+    def test_nie_blyska_na_cala_plansze(self):
+        self.efekty.wybuch(600, 300, 100)
+        for _ in range(12):
+            self.efekty.krok()
+            self.rysuj()
+            jasne = self.jasne((0, 0, SZEROKOSC, WYSOKOSC)) * 16
+            self.assertLess(jasne, 0.05 * SZEROKOSC * WYSOKOSC)
+
+    def test_dym_rakiety_zostaje_i_gasnie(self):
+        for i in range(20):
+            self.efekty.dym_rakiety(300 + 4 * i, 300, 1)
+        self.assertGreater(len(self.efekty.czastki), 5)
+        for _ in range(100):
+            self.efekty.krok()
+        self.assertFalse(self.efekty.czastki)
+
+    def test_niedawny_wybuch_dziala_przez_krawedz_i_szybko_mija(self):
+        self.efekty.wybuch(5, 300, 100)
+        self.assertIsNotNone(self.efekty.niedawny_wybuch(SZEROKOSC - 20, 300))
+        self.assertIsNone(self.efekty.niedawny_wybuch(600, 300))
+        for _ in range(40):
+            self.efekty.krok()
+        self.assertIsNone(self.efekty.niedawny_wybuch(5, 300))
 
 
 class TestNaKsztaltach(unittest.TestCase):

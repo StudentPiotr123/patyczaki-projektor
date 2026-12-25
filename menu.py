@@ -147,8 +147,8 @@ class Ustawienia:
         self.wyciszone = False
         self.kolory = list(KOLORY)[:MAKS_GRACZY]  # nazwa koloru dla każdego gracza
         try:
-            dane = json.loads(plik.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            dane = json.loads(plik.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError, RecursionError):
             return
         if isinstance(dane, dict):
             self._przyjmij(dane)

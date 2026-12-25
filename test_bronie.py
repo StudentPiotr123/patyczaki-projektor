@@ -153,9 +153,9 @@ class TestPojawiania(Podstawa):
         mapa = domyslna_mapa() + [
             utworz((60 * i, 80 + 40 * i, 200, 60), ELIPSA, 15 * i) for i in range(1, 9)
         ]
-        start = time.perf_counter()
+        start = time.process_time()  # czas procesora, niezależny od innych programów
         miejsca_ladowania(mapa, osiagalne(self.gracze, mapa))
-        self.assertLess(time.perf_counter() - start, 0.5)
+        self.assertLess(time.process_time() - start, 0.5)
 
 
 class TestPodnoszenia(Podstawa):

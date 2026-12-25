@@ -8,7 +8,7 @@ os.environ["SDL_AUDIODRIVER"] = "dummy"
 
 import pygame
 
-from bronie import RODZAJE, Bronie, Lezaca, Pocisk
+from bronie import BAZOOKA, RODZAJE, Bronie, Lezaca, Pocisk
 from bronie_grafika import (
     DLUGOSC, KSZTALTY, SIEGA, SRODEK, rysuj_lezace, rysuj_licznik, rysuj_pociski,
 )
@@ -64,6 +64,20 @@ class TestGrafikiBroni(unittest.TestCase):
         self.bronie.pociski = [Pocisk(436, 300, 1, 0, 1200 - 36)]
         rysuj_pociski(self.ekran, self.bronie)
         self.assertEqual(self.zajete(380, 290, 50, 20), 0)
+
+    def test_rakieta_jest_wieksza_od_pocisku_i_przechodzi_przez_krawedz(self):
+        wielkosc = []
+        for rodzaj in ("pistolet", BAZOOKA):
+            self.ekran.fill("black")
+            self.bronie.pociski = [Pocisk(500, 300, 1, 0, 600, rodzaj)]
+            rysuj_pociski(self.ekran, self.bronie)
+            wielkosc.append(self.zajete(440, 280, 100, 40))
+        self.assertGreater(wielkosc[1], 2 * wielkosc[0])
+        self.ekran.fill("black")
+        self.bronie.pociski = [Pocisk(5, 300, 1, 0, 600, BAZOOKA)]
+        rysuj_pociski(self.ekran, self.bronie)
+        self.assertGreater(self.zajete(0, 290, 20, 20), 20)
+        self.assertGreater(self.zajete(SZEROKOSC - 30, 290, 30, 20), 20)
 
     def test_licznik_pokazuje_ile_zostalo(self):
         for rodzaj, r in RODZAJE.items():

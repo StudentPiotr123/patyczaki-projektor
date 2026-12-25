@@ -13,6 +13,16 @@ Wzór wpisu:
 - Dodano bazookę: wolną rakietę z wybuchem, który rani obszarowo (także strzelca), odrzuca i ma własną animację oraz dźwięki wystrzału i wybuchu.
 - Miecz pęka teraz po 5 trafieniach zamiast 10, a włócznia po 4 zamiast 8.
 
+## 0.12.1 (2026-12-25)
+- Kontrolery PlayStation i Switch: działa krzyżak, a do menu wraca Start zamiast wciśnięcia lewej gałki.
+- Odłączenie kontrolera w meczu nie zamienia już postaci pozostałych graczy, a napis wskazuje właściwego gracza. Kontroler odłączony zaraz po podłączeniu nie zamyka gry.
+- Usunięto przycięcie na początku rundy: miejsca lądowania broni są liczone przed walką. Krok gry przy 4 graczach jest ok. 3 razy szybszy.
+- Dwóch graczy na mapie z jednym miejscem startu nie zaczyna już w tym samym punkcie.
+- Uszkodzona mapa (niepoprawny kąt) lub ustawienia nie zamykają gry; pliki zapisane w Notatniku wczytują się poprawnie.
+- Nieudany zapis mapy nie zamyka gry i nie niszczy poprzedniej mapy.
+- Edytor nie zostawia niewidocznych platform, gdy nie dotrze do niego puszczenie myszy.
+- Dodano testy tych poprawek (`test_poprawek.py`).
+
 ## 0.12.0 (2026-12-25)
 - Dodano grę dla 2-4 osób: liczbę graczy wybiera się w menu i jest zapamiętywana.
 - Każdy walczy z każdym; rundę wygrywa ostatni żywy. Pokonanego nie da się już trafić i nie steruje.

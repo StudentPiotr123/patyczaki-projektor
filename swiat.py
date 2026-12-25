@@ -2,11 +2,13 @@
 
 import json
 import math
+import os
+from functools import lru_cache
 
 import pygame
 
 from ksztalty import (
-    KSZTALTY, PROSTOKAT, kat, koliduje, obroc, przecina, rodzaj, utworz,
+    KSZTALTY, PROSTOKAT, kat, koliduje, obroc, obwiednia, przecina, rodzaj, utworz,
     wolne, zakres_x, zakres_y, zwykly,
 )
 
@@ -65,6 +67,21 @@ def zawiniete(platformy):
     return [p.move(d) for d in PRZESUNIECIA for p in platformy]
 
 
+MARGINES_KOPII = 200  # tak daleko za ekranem kopie platform mogą jeszcze kogoś dotknąć
+
+
+def przeszkody_w_grze(platformy):
+    """Jak zawiniete(), ale bez dalekich kopii i zapamiętane, bo woła to każdy krok."""
+    return _przeszkody_w_grze(tuple((*p, rodzaj(p), kat(p)) for p in platformy))
+
+
+@lru_cache(maxsize=8)
+def _przeszkody_w_grze(opis):
+    okolica = EKRAN.inflate(2 * MARGINES_KOPII, 2 * MARGINES_KOPII)
+    platformy = [utworz(p[:4], *p[4:]) for p in opis]
+    return tuple(p for p in zawiniete(platformy) if okolica.colliderect(obwiednia(p)))
+
+
 def domyslna_mapa():
     return [pygame.Rect(p) for p in DOMYSLNA_MAPA]
 
@@ -72,9 +89,9 @@ def domyslna_mapa():
 def wczytaj_mape(plik):
     """Wczytuje mapę, a gdy pliku nie ma lub jest uszkodzony, daje domyślną."""
     try:
-        dane = json.loads(plik.read_text(encoding="utf-8"))
+        dane = json.loads(plik.read_text(encoding="utf-8-sig"))
         platformy = [_z_zapisu(p) for p in dane]
-    except (OSError, ValueError, TypeError):
+    except (OSError, ValueError, TypeError, RecursionError):
         return domyslna_mapa()
     return [p for p in platformy if _poprawna(p)]
 
@@ -86,6 +103,8 @@ def _z_zapisu(dane):
     *rect, ksztalt, obrot = dane
     if ksztalt not in KSZTALTY:
         raise ValueError(f"nieznany kształt: {ksztalt}")
+    if not math.isfinite(obrot):
+        raise ValueError("niepoprawny kąt")
     return utworz(pygame.Rect(rect), ksztalt, obrot)
 
 
@@ -101,7 +120,14 @@ def zapisz_mape(plik, platformy):
         list(p) if zwykly(p) else [*p, rodzaj(p), kat(p)]
         for p in platformy
     ]
-    plik.write_text(json.dumps(dane), encoding="utf-8")
+    # Najpierw obok, żeby przerwany zapis nie zniszczył poprzedniej mapy.
+    tymczasowy = plik.with_name(plik.name + ".nowy")
+    try:
+        tymczasowy.write_text(json.dumps(dane), encoding="utf-8")
+        os.replace(tymczasowy, plik)
+    except OSError:
+        tymczasowy.unlink(missing_ok=True)
+        raise
 
 
 class Patyczak:
@@ -237,7 +263,7 @@ class Patyczak:
         self.czas_od_ziemi += KROK
         self.czas_od_skoku += KROK
         self.od_ciosu += KROK
-        przeszkody = zawiniete(platformy)
+        przeszkody = przeszkody_w_grze(platformy)
         przed_krokiem = self.cialo.copy()
         skacze = self.czas_od_skoku < ZAPAS_SKOKU
         # Kucać można tylko na ziemi; skok najpierw prostuje patyczaka.
@@ -325,10 +351,16 @@ def _odstep_zawiniety(a, b):
 
 
 def rozstaw(gracze, platformy):
-    """Ustawia graczy na starcie. Dwóch staje jak dawniej, więcej jak najdalej od siebie."""
+    """Ustawia graczy na starcie.
+
+    Dwóch staje na dwóch platformach. Więcej osób, a także dwóch, gdy jest tylko jedno
+    takie miejsce, staje jak najdalej od siebie.
+    """
     for g in gracze:
         g.wstaw(platformy)
-    if len(gracze) <= 2:
+    if len(gracze) <= 2 and not any(
+        a.cialo.colliderect(b.cialo) for a, b in zip(gracze, gracze[1:])
+    ):
         return
     przeszkody = zawiniete(platformy)
     miejsca = []
@@ -374,7 +406,7 @@ def rozstrzygnij_ciosy(gracze, platformy):
     Pokonani nie biją i nie da się ich trafić. Zwraca pary (bijący, trafiony).
     """
     trafienia = []
-    przeszkody = zawiniete(platformy)
+    przeszkody = przeszkody_w_grze(platformy)
     for napastnik in gracze:
         if not napastnik.chce_uderzyc:
             continue
@@ -433,6 +465,7 @@ class Edytor:
         return None, ""
 
     def chwyc(self, poz):
+        self.pusc()  # puszczenie myszy mogło nie dotrzeć do gry
         self.start = poz
         self.wybrana, self.krawedzie = self._znajdz(poz)
         self.nowa = self.wybrana is None

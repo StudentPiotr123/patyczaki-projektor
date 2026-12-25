@@ -508,9 +508,9 @@ class TestBroniWGrze(unittest.TestCase):
 
     def test_spada_podniesienie_atak_i_zuzycie(self):
         self.gra.bronie.do_pojawienia = 0
-        with mock.patch.object(self.gra.bronie.los, "choice", side_effect=[
-            (300, 0, 620), WLOCZNIA,
-        ]):
+        los = self.gra.bronie.los
+        with mock.patch.object(los, "choice", return_value=(300, 0, 620)), \
+                mock.patch.object(los, "choices", return_value=[WLOCZNIA]):
             self.kroki(1)
         self.assertEqual(len(self.gra.bronie.lezace), 1)
         self.gra.bronie.do_pojawienia = 1000
@@ -524,7 +524,8 @@ class TestBroniWGrze(unittest.TestCase):
         self.assertIs(self.gra.animatory[0].bron, bron)
         self.assertIsNone(self.gra.animatory[1].bron)
 
-        for i in range(8):
+        uzycia = RODZAJE[WLOCZNIA].uzycia
+        for i in range(uzycia):
             self.a.vx = self.b.odrzut = 0
             self.b.zycie = 100
             self.postaw(500, 560)
@@ -534,7 +535,7 @@ class TestBroniWGrze(unittest.TestCase):
             self.klawisz(pygame.K_c)
             self.kroki(30)
             self.assertEqual(self.b.zycie, 80)
-            oczekiwane = ["mocne_trafienie", "wlocznia"] + ["pekniecie"] * (i == 7)
+            oczekiwane = ["mocne_trafienie", "wlocznia"] + ["pekniecie"] * (i == uzycia - 1)
             self.assertEqual(
                 sorted(d for d in self.zagrane if d != "ladowanie"), sorted(oczekiwane))
         self.assertIsNone(self.gra.bronie.bron(self.a))
