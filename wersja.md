@@ -9,6 +9,13 @@ Wzór wpisu:
 
 ---
 
+## 0.7.0 (2026-12-25)
+- Dodano animacje ruchu: bieg bez ślizgania stóp, hamowanie, zwrot, salta, lądowanie, przewrót i kucanie.
+- Dodano serie różnych ciosów stojąc, w biegu, w powietrzu i w kuckach; obrażenia bez zmian.
+- Dodano iskry, pył, smugi, krótkie zatrzymanie przy trafieniu oraz bezwładny upadek pokonanego.
+- Obraz jest wygładzany między krokami fizyki, do 144 klatek na sekundę.
+- Dodano klawisz F2, który zwalnia grę, i znikający ślad straconego życia na pasku.
+
 ## 0.6.0 (2026-12-25)
 - Usunięto blok.
 

@@ -79,6 +79,35 @@ def _wierzcholki(x, y, w, h, ksztalt, stopnie):
     return tuple(punkty), (min(xs), min(ys), max(xs), max(ys))
 
 
+def obwiednia(p):
+    """Najmniejszy prostokąt o poziomych bokach, w którym mieści się figura."""
+    if zwykly(p):
+        return p
+    x0, y0, x1, y1 = _wierzcholki(p.x, p.y, p.w, p.h, rodzaj(p), kat(p))[1]
+    lewa, gora = math.floor(x0), math.floor(y0)
+    return pygame.Rect(lewa, gora, math.ceil(x1) - lewa, math.ceil(y1) - gora)
+
+
+def wypchniecie(p, x, y, promien):
+    """Jak wysunąć kółko z figury: (kierunek x, kierunek y, o ile) albo None."""
+    punkty = wierzcholki(p)
+    najblizszy = None
+    for i, b in enumerate(punkty):
+        a = punkty[i - 1]
+        nx, ny = b[1] - a[1], a[0] - b[0]
+        dlugosc = math.hypot(nx, ny)
+        if not dlugosc:
+            continue
+        nx, ny = nx / dlugosc, ny / dlugosc
+        odleglosc = nx * (x - a[0]) + ny * (y - a[1])
+        if odleglosc >= promien:
+            return None
+        if najblizszy is None or odleglosc > najblizszy[2]:
+            najblizszy = nx, ny, odleglosc
+    nx, ny, odleglosc = najblizszy
+    return nx, ny, promien - odleglosc
+
+
 def wierzcholki(p):
     """Narożniki wielokąta opisującego figurę (elipsa jest przybliżona)."""
     return _wierzcholki(p.x, p.y, p.w, p.h, rodzaj(p), kat(p))[0]

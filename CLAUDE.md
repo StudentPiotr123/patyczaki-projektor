@@ -18,7 +18,7 @@ Link do dodania (autor pomysłu podeśle go później).
 
 ## Obecny etap
 
-Grywalna wersja 0.6.0: jedna plansza, platformy ustawiane myszką i dwa patyczaki, które skaczą i walczą. Szczegóły w `stan.md`.
+Grywalna wersja 0.7.0: jedna plansza, platformy ustawiane myszką i dwa płynnie animowane patyczaki, które skaczą i walczą. Szczegóły w `stan.md`.
 
 ## Pliki projektu i zasady dla agentów
 

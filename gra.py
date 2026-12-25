@@ -1,14 +1,14 @@
 """Gra z patyczaków na projektorze: okno, sterowanie i rysowanie."""
 
-import math
 from pathlib import Path
 
 import pygame
 
+from animacje import Animator, Efekty, Malarz
 from ksztalty import kat, obroc, wierzcholki, zwykly
 from swiat import (
     KROK, MAKS_ZYCIE, PRZESUNIECIA, SZEROKOSC, WYSOKOSC, Edytor, Patyczak,
-    rozstrzygnij_ciosy, wczytaj_mape, zapisz_mape,
+    rozstrzygnij_ciosy, wczytaj_mape, zapisz_mape, zawiniete,
 )
 
 PLIK_MAPY = Path(__file__).with_name("mapa.json")
@@ -26,11 +26,15 @@ PRZYCISK_SKOKU, PRZYCISK_CIOSU = 0, 2
 PRZERWA_PO_RUNDZIE = 3  # sekundy
 MARTWA_STREFA = 0.25
 CZAS_PODPOWIEDZI = 12
+STOP_TRAFIENIA = 0.055  # krótkie zatrzymanie w chwili trafienia, żeby cios było czuć
+STOP_MOCNEGO = 0.09
+STOP_KONCA = 0.15
+ZWOLNIENIE = 0.2  # tempo gry po wciśnięciu F2
 
 PODPOWIEDZ_GRY = (
     "G1: A D W, S kucanie, C cios    "
     "G2: strzałki, przecinek cios    "
-    "Tab: platformy    F11: ekran    Esc: wyjście"
+    "Tab: platformy    F2: zwolnij    F11: ekran    Esc: wyjście"
 )
 PODPOWIEDZ_EDYTORA = (
     "USTAWIANIE    środek: przesuń    krawędź: zmień rozmiar    "
@@ -56,9 +60,11 @@ def pad_kuca(pad):
 class Gra:
     def __init__(self, plik_mapy=PLIK_MAPY):
         pygame.init()
-        self.ekran = pygame.display.set_mode(
-            (SZEROKOSC, WYSOKOSC), pygame.SCALED | pygame.RESIZABLE
-        )
+        tryb = (SZEROKOSC, WYSOKOSC), pygame.SCALED | pygame.RESIZABLE
+        try:
+            self.ekran = pygame.display.set_mode(*tryb, vsync=1)
+        except pygame.error:
+            self.ekran = pygame.display.set_mode(*tryb)
         pygame.display.set_caption("Patyczaki")
         self.czcionka = pygame.font.Font(None, 24)
         self.plik_mapy = plik_mapy
@@ -70,15 +76,23 @@ class Gra:
         self.czas = 0.0
         self.pady = []  # kolejność podłączenia = numer gracza
         self.gracze = [Patyczak(i, k) for i, k in enumerate(KOLORY_GRACZY)]
+        self.efekty = Efekty()
+        self.malarz = Malarz()
+        self.animatory = [Animator(self.efekty) for _ in self.gracze]
+        self.zwolnione = False
         self.nowa_runda()
 
     def nowa_runda(self):
         self.koniec = None  # napis po rundzie; None = walka trwa
         self.do_nowej_rundy = 0.0
+        self.stop = 0.0  # ile jeszcze trwa zatrzymanie na trafieniu
+        self.paski = [float(MAKS_ZYCIE)] * len(self.gracze)
         for gracz in self.gracze:
             gracz.zycie = MAKS_ZYCIE
             gracz.wstaw(self.platformy)
             gracz.zwrot = 1 if gracz.cialo.centerx < SZEROKOSC / 2 else -1
+        for anim, gracz in zip(self.animatory, self.gracze):
+            anim.resetuj(gracz)
 
     def przelacz_edycje(self):
         self.edytor.pusc()
@@ -97,6 +111,8 @@ class Gra:
                 self.przelacz_edycje()
             elif z.key == pygame.K_k and self.edycja:
                 self.edytor.zmien_ksztalt(self.kursor)
+            elif z.key == pygame.K_F2:
+                self.zwolnione = not self.zwolnione
             elif z.key == pygame.K_F11:
                 pygame.display.toggle_fullscreen()
             elif not self.edycja and not self.koniec:
@@ -148,19 +164,54 @@ class Gra:
         self.czas += KROK
         if self.edycja:
             return
+        self.efekty.krok()
+        self.paski = [
+            max(g.zycie, p - 60 * KROK) for g, p in zip(self.gracze, self.paski)
+        ]
         if self.koniec:
             self.do_nowej_rundy -= KROK
             if self.do_nowej_rundy <= 0:
                 self.nowa_runda()
+                return
+        if self.stop > 0:
+            self.stop -= KROK
+            self.animuj(stop=self.stop > 0)
             return
         wcisniete = pygame.key.get_pressed()
         for gracz in self.gracze:
+            # Po walce nikt nie steruje, ale zwycięzca może jeszcze dolecieć na ziemię.
+            ruch = 0 if self.koniec else self.ruch_gracza(gracz.numer, wcisniete)
             gracz.krok(
-                self.ruch_gracza(gracz.numer, wcisniete), self.platformy,
-                self.czy_kuca(gracz.numer, wcisniete),
+                ruch, self.platformy,
+                not self.koniec and self.czy_kuca(gracz.numer, wcisniete),
             )
+        przed = [g.zycie for g in self.gracze]
         rozstrzygnij_ciosy(self.gracze, self.platformy)
-        self.sprawdz_koniec()
+        trafieni = [i for i, g in enumerate(self.gracze) if g.zycie < przed[i]]
+        if not self.koniec:
+            self.sprawdz_koniec()
+        # Przy trafieniu najpierw dolatuje cios, a dopiero potem trafiony odlatuje.
+        self.animuj(stop=bool(trafieni))
+        for i in trafieni:
+            self.pokaz_trafienie(i)
+
+    def animuj(self, stop=False):
+        przeszkody = zawiniete(self.platformy)
+        a, b = (g.cialo for g in self.gracze)
+        blisko = abs(a.centerx - b.centerx) < 170 and abs(a.centery - b.centery) < 60
+        for gracz, anim in zip(self.gracze, self.animatory):
+            anim.krok(gracz, przeszkody, blisko and not self.koniec, stop)
+
+    def pokaz_trafienie(self, numer):
+        cel, anim = self.gracze[numer], self.animatory[numer]
+        mocne = self.animatory[1 - numer].mocny_cios()
+        anim.oberwie_mocno = mocne
+        kierunek = 1 if cel.odrzut > 0 else -1
+        self.efekty.trafienie(
+            cel.cialo.centerx - kierunek * 8, cel.cialo.top + (14 if cel.kuca else 24), kierunek, mocne
+        )
+        nowy_stop = STOP_KONCA if self.koniec else STOP_MOCNEGO if mocne else STOP_TRAFIENIA
+        self.stop = max(self.stop, nowy_stop)
 
     def sprawdz_koniec(self):
         zywi = [g for g in self.gracze if g.zycie > 0]
@@ -168,8 +219,11 @@ class Gra:
             return
         self.koniec = f"Wygrywa {NAZWY_GRACZY[zywi[0].numer]}!" if zywi else "Remis!"
         self.do_nowej_rundy = PRZERWA_PO_RUNDZIE
+        for gracz, anim in zip(self.gracze, self.animatory):
+            anim.wygral = gracz.zycie > 0
 
-    def rysuj(self):
+    def rysuj(self, alfa=1.0):
+        """alfa: ułamek następnego kroku fizyki, od 0 do 1, do wygładzenia ruchu."""
         self.ekran.fill(TLO)
         for p in self.platformy:
             if self.edycja:
@@ -183,11 +237,10 @@ class Gra:
                         self.ekran, KOLOR_PLATFORM, wierzcholki(p.move(d)), 3
                     )
         if not self.edycja:
-            for gracz in self.gracze:
-                # Kopie za krawędziami: przy przejściu widać obie części postaci.
-                for przesuniecie in PRZESUNIECIA:
-                    self.rysuj_patyczaka(gracz, przesuniecie)
+            for gracz, anim in zip(self.gracze, self.animatory):
+                self.malarz.rysuj(self.ekran, anim, gracz.kolor, TLO, alfa)
                 self.rysuj_zycie(gracz)
+            self.efekty.rysuj(self.ekran)
             if self.koniec:
                 self.rysuj_koniec()
         if self.edycja:
@@ -207,6 +260,10 @@ class Gra:
             pasek.right = SZEROKOSC - 24
         pelne = pasek.copy()
         pelne.w = pasek.w * g.zycie // MAKS_ZYCIE
+        # Jasny kawałek pokazuje stracone życie i płynnie znika.
+        stracone = pasek.copy()
+        stracone.w = int(pasek.w * self.paski[g.numer] / MAKS_ZYCIE)
+        pygame.draw.rect(self.ekran, KOLOR_PLATFORM, stracone)
         pygame.draw.rect(self.ekran, g.kolor, pelne)
         pygame.draw.rect(self.ekran, g.kolor, pasek, 2)
 
@@ -225,61 +282,19 @@ class Gra:
                 self.ekran, KOLOR_EDYTORA, (p.centerx + x, p.centery + y), 5
             )
 
-    def rysuj_patyczaka(self, g, przesuniecie=(0, 0)):
-        cialo = g.cialo.move(przesuniecie)
-        x, dol, gora = cialo.centerx, cialo.bottom, cialo.top
-        biodra, barki = (x, dol - 24), (x, gora + 24)
-        if g.kuca:
-            biodra, barki = (x - 4 * g.zwrot, dol - 9), (x, gora + 19)
-
-        def linia(a, b):
-            pygame.draw.line(self.ekran, g.kolor, a, b, 4)
-
-        linia(biodra, barki)
-        if g.kuca:
-            for dx in (-12, 12):  # ugięte nogi: kolano i stopa
-                kolano = (x + dx, dol - 13)
-                linia(biodra, kolano)
-                linia(kolano, (x + dx * 0.6, dol - 2))
-            y_dloni = dol - 8
-            rece = (-9, 9)
-        else:
-            if not g.na_ziemi:
-                nogi, rece = (-11, 11), (-15, 15)
-                y_stop, y_dloni = dol - 5, gora + 14
-            elif g.vx:
-                wymach = math.sin(g.droga / 16)
-                nogi, rece = (13 * wymach, -13 * wymach), (-12 * wymach, 12 * wymach)
-                y_stop, y_dloni = dol - 2, gora + 38
-            else:
-                nogi, rece = (-8, 8), (-10, 10)
-                y_stop, y_dloni = dol - 2, gora + 42
-            for dx in nogi:
-                linia(biodra, (x + dx, y_stop))
-
-        if g.bije():
-            piesc = (x + g.zwrot * 40, gora + (19 if g.kuca else 24))
-            linia(barki, piesc)
-            pygame.draw.circle(self.ekran, g.kolor, piesc, 6)
-            linia(barki, (x - g.zwrot * 10, barki[1] + 14))
-        else:
-            for dx in rece:
-                linia(barki, (x + dx, y_dloni))
-        pygame.draw.circle(self.ekran, g.kolor, (x, gora + 10), 10)
-        pygame.draw.circle(self.ekran, TLO, (x + 4 * g.zwrot, gora + 8), 2)
-
     def petla(self):
         zegar = pygame.time.Clock()
         zalegle = 0.0
         while self.dziala:
             # Po przycięciu komputera nadrabiamy najwyżej 0,1 s.
-            zalegle += min(zegar.tick(60) / 1000, 0.1)
+            czas_klatki = min(zegar.tick(144) / 1000, 0.1)
+            zalegle += czas_klatki * (ZWOLNIENIE if self.zwolnione else 1)
             for zdarzenie in pygame.event.get():
                 self.obsluz(zdarzenie)
             while zalegle >= KROK:
                 self.krok()
                 zalegle -= KROK
-            self.rysuj()
+            self.rysuj(zalegle / KROK)
             pygame.display.flip()
         self.edytor.pusc()
         zapisz_mape(self.plik_mapy, self.platformy)
