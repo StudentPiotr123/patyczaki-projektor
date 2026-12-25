@@ -18,7 +18,7 @@ Link do dodania (autor pomysłu podeśle go później).
 
 ## Obecny etap
 
-Grywalna wersja 0.12.1: menu, mecze, zapisywane mapy, platformy o różnych kształtach ustawiane myszką i od 2 do 4 animowanych patyczaków, które walczą pięściami i bronią, z dźwiękami i muzyką. Szczegóły w `stan.md`.
+Grywalna wersja 0.13.0: menu, mecze, zapisywane mapy, platformy o różnych kształtach ustawiane myszką i od 2 do 4 animowanych patyczaków, które walczą pięściami i bronią, z dźwiękami i muzyką. Szczegóły w `stan.md`.
 
 ## Pliki projektu i zasady dla agentów
 
