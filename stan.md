@@ -6,7 +6,7 @@ Każdy agent czyta ten plik przed pracą i aktualizuje go po pracy. Opisuje stan
 
 ## W skrócie
 
-Wersja 0.12.0 działa: menu, mecze do kilku wygranych rund, zapisywane mapy, platformy (prostokąty, skosy, elipsy) ustawiane myszką i od dwóch do czterech płynnie animowanych patyczaków, które skaczą i walczą pięściami oraz bronią spadającą na planszę, z dźwiękami i muzyką.
+Wersja 0.13.0 działa: menu, mecze do kilku wygranych rund, zapisywane mapy, platformy (prostokąty, skosy, elipsy) ustawiane myszką i od dwóch do czterech płynnie animowanych patyczaków, które skaczą i walczą pięściami oraz bronią spadającą na planszę, z dźwiękami i muzyką.
 
 ## Uruchamianie
 
@@ -24,7 +24,8 @@ Wersja 0.12.0 działa: menu, mecze do kilku wygranych rund, zapisywane mapy, pla
 - Mecz: wygrywa, kto pierwszy zdobędzie ustaloną liczbę rund (domyślnie 3, w ustawieniach 1 do 9). Remis nie daje punktu.
 - Liczba graczy (2-4, domyślnie 2): wiersz w menu głównym. Każdy walczy z każdym, rundę wygrywa ostatni żywy, remis, gdy ostatni padną razem. Zasada jest w jednym miejscu: `wynik_rundy` w `swiat.py` (propozycja menedżera projektu, można zmienić).
 - Walka: 10 ciosów wygrywa rundę, przez przeszkodę nie da się uderzyć, nowa runda po 3 s. Upadek nie odbiera życia.
-- Bronie: co 8-12 s z góry spada pistolet, włócznia lub miecz (na planszy leżą najwyżej dwie). Podnosi się przez wejście, używa przyciskiem ciosu; uzbrojony nie podnosi kolejnej. Trafienie zabiera tyle co 2 ciosy. Pistolet ma 6 strzałów, włócznia pęka po 8 trafieniach, miecz po 10; potem wracają pięści. Kucnięcie chroni przed atakiem stojącego. Nowa runda usuwa wszystkie bronie.
+- Bronie: co 8-12 s z góry spada pistolet, włócznia, miecz lub (o połowę rzadziej) bazooka (na planszy leżą najwyżej dwie). Podnosi się przez wejście, używa przyciskiem ciosu; uzbrojony nie podnosi kolejnej. Trafienie zabiera tyle co 2 ciosy. Pistolet ma 6 strzałów, włócznia pęka po 4 trafieniach, miecz po 5; potem wracają pięści. Kucnięcie chroni przed atakiem stojącego. Nowa runda usuwa wszystkie bronie.
+- Bazooka: 2 strzały, wolna rakieta i wolny atak. Rakieta wybucha na platformie, graczu i na końcu zasięgu; wybuch (promień 100 px) zabiera tyle co 4 ciosy blisko środka i 2 na brzegu, rani też strzelca, działa przez krawędzie planszy, a platforma przed nim osłania. Kucnięcie nie chroni przed wybuchem, ale rakieta przelatuje nad kucającym.
 - Krawędzie planszy są połączone: wyjście z boku, z dołu lub z góry przenosi na przeciwną stronę.
 - Wybicie: skok w powietrzu tuż przy boku przeszkody wyrzuca w górę i od niej. Można tak wielokrotnie, także od tej samej ściany.
 - Tab: ustawianie platform (powrót przez Tab zaczyna nową rundę i zachowuje wynik meczu). M: wyciszenie i przywrócenie dźwięku. F2: zwolnione tempo do oglądania ruchów. F11: pełny ekran. Esc: powrót do menu, rozpoczęty mecz przepada.
@@ -48,7 +49,7 @@ Wersja 0.12.0 działa: menu, mecze do kilku wygranych rund, zapisywane mapy, pla
 - Muzyka gra w menu i w walce, w ustawianiu platform jest cisza.
 - Kolejny cios w ciągu 0,8 s to następny z serii; różnią się tylko wyglądem.
 - Plansza nie może się trząść, bo musi pasować do prawdziwych przedmiotów.
-- `test_gry.py`, `test_animacji.py`, `test_dzwiekow.py`, `test_menu.py`, `test_bronie.py`, `test_bronie_grafika.py`, `test_graczy.py`: testy. Test losowej walki pilnuje, żeby kończyny nie przeskakiwały.
+- `test_gry.py`, `test_animacji.py`, `test_dzwiekow.py`, `test_menu.py`, `test_bronie.py`, `test_bronie_grafika.py`, `test_graczy.py`, `test_bazooki.py`: testy. Test losowej walki pilnuje, żeby kończyny nie przeskakiwały.
 - Folder `animacje/`: robocza kopia, z której powstały animacje; tylko na dysku, nie dodawać do gita.
 - `mapa.json`: mapa ustawiona na danym komputerze, poza gitem. Usunięcie pliku przywraca mapę domyślną.
 - Po skosie da się wejść do ok. 60 stopni; bardziej stromy działa jak ściana. Mapa z figurami nie wczyta się w wersji starszej niż 0.9.0.

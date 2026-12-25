@@ -6,7 +6,7 @@ import pygame
 
 import bronie_grafika
 from animacje import Animator, Efekty, Malarz
-from bronie import Bronie
+from bronie import BAZOOKA, Bronie
 from dzwieki import Dzwieki
 from ksztalty import kat, obroc, wierzcholki, zwykly
 from menu import (
@@ -340,6 +340,9 @@ class Gra:
         # Bronie przed pięściami, bo zabierają uzbrojonym zwykły cios.
         zdarzenia = self.bronie.krok(self.gracze, self.platformy, walka=not self.koniec)
         trafienia_bronia = self.obsluz_bronie(zdarzenia)
+        for p in self.bronie.pociski:
+            if p.rodzaj == BAZOOKA:
+                self.efekty.dym_rakiety(p.x, p.y, p.zwrot)
         przed = [g.zycie for g in self.gracze]
         bijacy = [i for i, g in enumerate(self.gracze) if g.chce_uderzyc]
         ciosy = rozstrzygnij_ciosy(self.gracze, self.platformy)
@@ -356,7 +359,7 @@ class Gra:
             self.dzwieki.graj("mocne_trafienie" if mocne else "trafienie")
             self.pokaz_trafienie(i, mocne)
         for z in trafienia_bronia:
-            self.pokaz_trafienie(z.cel, mocne=True)
+            self.pokaz_trafienie(z.cel, mocne=True, blysk=z.rodzaj != BAZOOKA)
 
     def obsluz_bronie(self, zdarzenia):
         """Dźwięki i odpryski broni; zwraca same trafienia."""
@@ -366,6 +369,8 @@ class Gra:
         for z in zdarzenia:
             if z.typ == "odprysk":
                 self.efekty.pyl(z.x, z.y, 5, -z.kierunek)
+            elif z.typ == "wybuch":
+                self.efekty.wybuch(z.x, z.y, z.promien)
         return [z for z in zdarzenia if z.typ == "trafienie"]
 
     def animuj(self, stop=False):
@@ -382,13 +387,15 @@ class Gra:
             anim.bron = self.bronie.bron(gracz)
             anim.krok(gracz, przeszkody, blisko and not self.koniec, stop)
 
-    def pokaz_trafienie(self, numer, mocne):
+    def pokaz_trafienie(self, numer, mocne, blysk=True):
         cel, anim = self.gracze[numer], self.animatory[numer]
         anim.oberwie_mocno = mocne
         kierunek = 1 if cel.odrzut > 0 else -1
-        self.efekty.trafienie(
-            cel.cialo.centerx - kierunek * 8, cel.cialo.top + (14 if cel.kuca else 24), kierunek, mocne
-        )
+        if blysk:  # przy wybuchu błysk i tak zniknąłby w kuli ognia
+            self.efekty.trafienie(
+                cel.cialo.centerx - kierunek * 8, cel.cialo.top + (14 if cel.kuca else 24),
+                kierunek, mocne,
+            )
         nowy_stop = STOP_KONCA if self.koniec else STOP_MOCNEGO if mocne else STOP_TRAFIENIA
         self.stop = max(self.stop, nowy_stop)
 

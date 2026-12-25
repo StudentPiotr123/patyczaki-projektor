@@ -249,7 +249,7 @@ class TestBroniBialej(Podstawa):
 
     def test_zuzycie_po_trafieniach_a_nie_po_pudlach(self):
         a, b = self.gracze[:2]
-        for rodzaj, trafien in ((WLOCZNIA, 8), (MIECZ, 10)):
+        for rodzaj, trafien in ((WLOCZNIA, 4), (MIECZ, 5)):
             with self.subTest(rodzaj=rodzaj):
                 self.daj(a, rodzaj)
                 self.postaw(b, 700)
@@ -274,7 +274,7 @@ class TestBroniBialej(Podstawa):
         self.postaw(c, 160)
         self.atak(a)
         self.assertEqual((b.zycie, c.zycie), (80, 80))
-        self.assertEqual(self.b.bron(a).zostalo, 6)
+        self.assertEqual(self.b.bron(a).zostalo, 2)
 
     def test_kucanie(self):
         a, b = self.gracze[:2]

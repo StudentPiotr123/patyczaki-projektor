@@ -9,6 +9,10 @@ Wzór wpisu:
 
 ---
 
+## 0.13.0 (2026-12-25)
+- Dodano bazookę: wolną rakietę z wybuchem, który rani obszarowo (także strzelca), odrzuca i ma własną animację oraz dźwięki wystrzału i wybuchu.
+- Miecz pęka teraz po 5 trafieniach zamiast 10, a włócznia po 4 zamiast 8.
+
 ## 0.12.0 (2026-12-25)
 - Dodano grę dla 2-4 osób: liczbę graczy wybiera się w menu i jest zapamiętywana.
 - Każdy walczy z każdym; rundę wygrywa ostatni żywy. Pokonanego nie da się już trafić i nie steruje.

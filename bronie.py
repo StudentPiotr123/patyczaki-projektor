@@ -11,11 +11,12 @@ Zmiana platform powoduje ponowne liczenie miejsc lądowania (do ok. 0,1 s).
 
 Stan do rysowania:
     bronie.lezace     lista Lezaca: rodzaj, x (środek), y (spód), spada
-    bronie.pociski    lista Pocisk: x, y, zwrot, wlasciciel (numer gracza)
+    bronie.pociski    lista Pocisk: x, y, zwrot, wlasciciel (numer gracza), rodzaj
     bronie.bron(g)    None albo Trzymana: rodzaj, zostalo, zwrot(g), faza()
 Do dźwięków i efektów: zdarzenia zwracane przez krok().
 """
 
+import math
 import random
 from collections import deque
 from dataclasses import dataclass, field
@@ -28,7 +29,22 @@ from swiat import (
     KROK, PRZESUNIECIA, SZEROKOSC, WYSOKOSC, WZROST, ZASIEG_CIOSU, zawiniete,
 )
 
-PISTOLET, WLOCZNIA, MIECZ = "pistolet", "wlocznia", "miecz"
+PISTOLET, WLOCZNIA, MIECZ, BAZOOKA = "pistolet", "wlocznia", "miecz", "bazooka"
+STRZELAJACE = (PISTOLET, BAZOOKA)
+
+# Po tylu strzałach (broń palna) albo trafieniach (biała) broń znika.
+UZYCIA_PISTOLETU, UZYCIA_WLOCZNI, UZYCIA_MIECZA, UZYCIA_BAZOOKI = 6, 4, 5, 2
+# Jak często spada dana broń w porównaniu z innymi.
+CZESTOSC = {PISTOLET: 2, WLOCZNIA: 2, MIECZ: 2, BAZOOKA: 1}
+
+PREDKOSC_RAKIETY = 450
+ZASIEG_RAKIETY = 900  # na końcu zasięgu wybucha
+ROZMIAR_RAKIETY = 10
+PROMIEN_WYBUCHU = 100
+# (najdalej od środka wybuchu do ciała, obrażenia w ciosach pięścią)
+OBRAZENIA_WYBUCHU = ((35, 4), (70, 3), (PROMIEN_WYBUCHU, 2))
+ODRZUT_WYBUCHU = 650
+PODBICIE_WYBUCHU = 380
 
 MAKS_LEZACYCH = 2  # razem z tymi, które jeszcze spadają
 ODSTEP_POJAWIANIA = (8, 12)  # co ile sekund spada broń: od, do
@@ -50,9 +66,10 @@ class Rodzaj(NamedTuple):
 
 
 RODZAJE = {
-    PISTOLET: Rodzaj(6, 0, 0.0, 0.08, 0.32),
-    WLOCZNIA: Rodzaj(8, 2 * ZASIEG_CIOSU, 0.10, 0.10, 0.35),
-    MIECZ: Rodzaj(10, 1.5 * ZASIEG_CIOSU, 0.05, 0.10, 0.25),
+    PISTOLET: Rodzaj(UZYCIA_PISTOLETU, 0, 0.0, 0.08, 0.32),
+    WLOCZNIA: Rodzaj(UZYCIA_WLOCZNI, 2 * ZASIEG_CIOSU, 0.10, 0.10, 0.35),
+    MIECZ: Rodzaj(UZYCIA_MIECZA, 1.5 * ZASIEG_CIOSU, 0.05, 0.10, 0.25),
+    BAZOOKA: Rodzaj(UZYCIA_BAZOOKI, 0, 0.0, 0.2, 1.0),
 }
 
 # Tak jak pięść: cios stojącego przechodzi nad kucającym, cios z kucków trafia każdego.
@@ -69,14 +86,17 @@ SIATKA_X, SIATKA_Y = 20, 10
 WYSOKOSC_SKOKU = 125  # trochę mniej niż naprawdę, żeby broń nie leżała na styk
 
 
-DZWIEKI_ATAKU = {PISTOLET: "strzal", WLOCZNIA: "wlocznia", MIECZ: "miecz"}
+DZWIEKI_ATAKU = {
+    PISTOLET: "strzal", WLOCZNIA: "wlocznia", MIECZ: "miecz", BAZOOKA: "bazooka",
+}
 
 
 class Zdarzenie(NamedTuple):
     """Co się stało w kroku.
 
     typ: "pojawienie", "ladowanie", "podniesienie", "atak", "trafienie",
-    "odprysk" (pocisk w platformie) albo "zuzycie" (broń pękła lub nie ma naboi).
+    "odprysk" (pocisk w platformie), "wybuch" (rakieta; ma promien)
+    albo "zuzycie" (broń pękła lub nie ma naboi).
     """
     typ: str
     rodzaj: str
@@ -85,6 +105,7 @@ class Zdarzenie(NamedTuple):
     gracz: int | None = None  # kto podniósł, atakuje lub zużył
     cel: int | None = None  # kto oberwał
     kierunek: int = 0
+    promien: float = 0
 
     @property
     def dzwiek(self):
@@ -92,8 +113,12 @@ class Zdarzenie(NamedTuple):
         if self.typ == "atak":
             return DZWIEKI_ATAKU[self.rodzaj]
         if self.typ == "zuzycie":
-            return "klik" if self.rodzaj == PISTOLET else "pekniecie"
-        return {"podniesienie": "podniesienie", "trafienie": "mocne_trafienie"}.get(self.typ)
+            return "klik" if self.rodzaj in STRZELAJACE else "pekniecie"
+        if self.typ == "trafienie" and self.rodzaj == BAZOOKA:
+            return None  # słychać sam wybuch
+        return {
+            "podniesienie": "podniesienie", "trafienie": "mocne_trafienie", "wybuch": "wybuch",
+        }.get(self.typ)
 
 
 @dataclass
@@ -122,6 +147,7 @@ class Pocisk:
     zwrot: int
     wlasciciel: int
     zostalo: float = ZASIEG_POCISKU
+    rodzaj: str = PISTOLET
 
 
 @dataclass
@@ -288,14 +314,18 @@ class Bronie:
         przeszkody = self._przeszkody
         trafienia = []
         for pocisk in self.pociski[:]:
-            self._przesun_pocisk(
-                pocisk, PREDKOSC_POCISKU * KROK, zywi, trafienia, zdarzenia)
+            predkosc = PREDKOSC_RAKIETY if pocisk.rodzaj == BAZOOKA else PREDKOSC_POCISKU
+            self._przesun_pocisk(pocisk, predkosc * KROK, zywi, trafienia, zdarzenia)
         for g in zywi:
             if trzymana := self.bron(g):
                 self._atakuj(g, trzymana, zywi, przeszkody, trafienia, zdarzenia)
-        for cel, kierunek in trafienia:
-            for _ in range(OBRAZENIA_W_CIOSACH):
+        for cel, kierunek, ciosy, wybuch_y in trafienia:
+            for _ in range(ciosy):
                 cel.oberwij(kierunek)
+            if wybuch_y is not None:  # wybuch odrzuca mocniej i od swojego środka
+                cel.odrzut = kierunek * ODRZUT_WYBUCHU
+                pod_spodem = cel.cialo.centery > wybuch_y + cel.cialo.h / 2
+                cel.vy = PODBICIE_WYBUCHU if pod_spodem else -PODBICIE_WYBUCHU
         return zdarzenia
 
     def _zapamietaj_mape(self, zywi, platformy):
@@ -329,7 +359,7 @@ class Bronie:
         ]
         if miejsca:
             x, y, cel_y = self.los.choice(miejsca)
-            rodzaj = self.los.choice(list(RODZAJE))
+            rodzaj = self.los.choices(list(RODZAJE), [CZESTOSC[r] for r in RODZAJE])[0]
             self.lezace.append(Lezaca(rodzaj, x, y, cel_y))
             zdarzenia.append(Zdarzenie("pojawienie", rodzaj, x, y))
 
@@ -386,10 +416,10 @@ class Bronie:
             zdarzenia.append(Zdarzenie(
                 "atak", trzymana.rodzaj, g.cialo.centerx, wysokosc_ataku(g),
                 g.numer, kierunek=g.zwrot))
-            if trzymana.rodzaj == PISTOLET:
+            if trzymana.rodzaj in STRZELAJACE:
                 trzymana.zostalo -= 1
-                self._strzel(g, zywi, trafienia, zdarzenia)
-        if trzymana.rodzaj != PISTOLET and trzymana.faza()[0] == "cios":
+                self._strzel(g, trzymana.rodzaj, zywi, trafienia, zdarzenia)
+        if trzymana.rodzaj not in STRZELAJACE and trzymana.faza()[0] == "cios":
             self._traf_z_bliska(g, trzymana, zywi, przeszkody, trafienia, zdarzenia)
 
     def _traf_z_bliska(self, g, trzymana, zywi, przeszkody, trafienia, zdarzenia):
@@ -404,7 +434,7 @@ class Bronie:
                         przecina(p, g.cialo.center, cialo.center) for p in przeszkody):
                     trzymana.trafieni.add(cel.numer)
                     trzymana.zostalo -= 1
-                    trafienia.append((cel, trzymana.kierunek))
+                    trafienia.append((cel, trzymana.kierunek, OBRAZENIA_W_CIOSACH, None))
                     zdarzenia.append(Zdarzenie(
                         "trafienie", trzymana.rodzaj, cel.cialo.centerx, wysokosc_ataku(g),
                         g.numer, cel.numer, trzymana.kierunek))
@@ -419,8 +449,10 @@ class Bronie:
 
     # --- Pociski ---
 
-    def _strzel(self, g, zywi, trafienia, zdarzenia):
-        pocisk = Pocisk(g.cialo.centerx, wysokosc_ataku(g) % WYSOKOSC, g.zwrot, g.numer)
+    def _strzel(self, g, rodzaj_broni, zywi, trafienia, zdarzenia):
+        pocisk = Pocisk(
+            g.cialo.centerx, wysokosc_ataku(g) % WYSOKOSC, g.zwrot, g.numer,
+            ZASIEG_RAKIETY if rodzaj_broni == BAZOOKA else ZASIEG_POCISKU, rodzaj_broni)
         self.pociski.append(pocisk)
         # Leci od środka ciała, więc nie przeskoczy ściany ani gracza tuż przed lufą.
         self._przesun_pocisk(pocisk, WYLOT_LUFY, zywi, trafienia, zdarzenia)
@@ -428,7 +460,8 @@ class Bronie:
     def _przesun_pocisk(self, pocisk, droga, zywi, trafienia, zdarzenia):
         """Sprawdza całą drogę w kroku i zatrzymuje pocisk na tym, co jest najbliżej."""
         droga = min(droga, pocisk.zostalo)
-        gora, dol = pocisk.y - ROZMIAR_POCISKU / 2, pocisk.y + ROZMIAR_POCISKU / 2
+        rozmiar = ROZMIAR_RAKIETY if pocisk.rodzaj == BAZOOKA else ROZMIAR_POCISKU
+        gora, dol = pocisk.y - rozmiar / 2, pocisk.y + rozmiar / 2
 
         def odleglosc(lewa, prawa):
             """Ile pocisk przeleci, zanim dotknie czegoś od lewa do prawa; None: nie dotknie."""
@@ -440,7 +473,7 @@ class Bronie:
         # Najpierw szybkie sprawdzenie ramek, dokładny kształt tylko dla bliskich platform.
         tor = pygame.Rect(
             int(min(pocisk.x, pocisk.x + pocisk.zwrot * droga)) - 2, int(gora) - 2,
-            int(droga) + 5, ROZMIAR_POCISKU + 5)
+            int(droga) + 5, rozmiar + 5)
         for nr in tor.collidelistall(self._ramki):
             p = self._przeszkody[nr]
             zakres = zakres_x(p, gora, dol)
@@ -464,9 +497,47 @@ class Bronie:
         if najblizej is None and pocisk.zostalo > 0:
             return
         self.pociski = [p for p in self.pociski if p is not pocisk]
+        if pocisk.rodzaj == BAZOOKA:
+            self._wybuchnij(pocisk, zywi, trafienia, zdarzenia)
+            return
         if trafiony:
-            trafienia.append((trafiony, pocisk.zwrot))
+            trafienia.append((trafiony, pocisk.zwrot, OBRAZENIA_W_CIOSACH, None))
         if najblizej is not None:
             zdarzenia.append(Zdarzenie(
                 "trafienie" if trafiony else "odprysk", PISTOLET, pocisk.x, pocisk.y,
                 pocisk.wlasciciel, trafiony.numer if trafiony else None, pocisk.zwrot))
+
+    def _wybuchnij(self, pocisk, zywi, trafienia, zdarzenia):
+        """Rani wszystkich w promieniu, także strzelca; każdego tylko raz."""
+        # Odrobinę przed miejscem zderzenia, żeby środek nie siedział w ścianie.
+        x, y = (pocisk.x - pocisk.zwrot * 2) % SZEROKOSC, pocisk.y
+        zdarzenia.append(Zdarzenie(
+            "wybuch", BAZOOKA, x, y, pocisk.wlasciciel, kierunek=pocisk.zwrot,
+            promien=PROMIEN_WYBUCHU))
+        for cel in zywi:
+            najblizsze = None  # (odległość, przesunięte ciało)
+            for d in PRZESUNIECIA:
+                cialo = cel.cialo.move(d)
+                odleglosc = math.hypot(
+                    x - max(cialo.left, min(x, cialo.right)),
+                    y - max(cialo.top, min(y, cialo.bottom)))
+                if (odleglosc <= PROMIEN_WYBUCHU
+                        and (najblizsze is None or odleglosc < najblizsze[0])
+                        and not self._osloniety((x, y), cialo)):
+                    najblizsze = odleglosc, cialo
+            if najblizsze is None:
+                continue
+            odleglosc, cialo = najblizsze
+            ciosy = next(ile for granica, ile in OBRAZENIA_WYBUCHU if odleglosc <= granica)
+            roznica = cialo.centerx - x
+            kierunek = (1 if roznica > 0 else -1) if abs(roznica) > 1 else pocisk.zwrot
+            trafienia.append((cel, kierunek, ciosy, y))
+            zdarzenia.append(Zdarzenie(
+                "trafienie", BAZOOKA, cel.cialo.centerx, cel.cialo.centery,
+                pocisk.wlasciciel, cel.numer, kierunek))
+
+    def _osloniety(self, srodek, cialo):
+        """Platforma osłania, gdy zasłania i głowę, i tułów, i nogi."""
+        return all(
+            any(przecina(p, srodek, (cialo.centerx, wysokosc)) for p in self._przeszkody)
+            for wysokosc in (cialo.top + 5, cialo.centery, cialo.bottom - 5))

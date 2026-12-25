@@ -188,6 +188,25 @@ def _pekniecie():
     )
 
 
+def _bazooka():
+    return zloz(
+        (0, 1, ton(0.3, 130, 55, 4, (1, 0.4))),
+        (0, 0.9, szum(0.55, 600, 2600, 4, 14, 0.2)),
+        (0, 0.4, szum(0.08, 5000, 1500, 5, 15)),
+        szczyt=0.45,
+    )
+
+
+def _wybuch():
+    return zloz(
+        (0, 1, ton(0.55, 110, 28, 4, (1, 0.4))),
+        (0, 0.9, szum(0.3, 5000, 300, 5, 16)),
+        (0.02, 0.7, szum(0.85, 700, 90, 4, 17)),
+        (0.12, 0.25, szum(0.3, 2500, 600, 5, 18)),
+        szczyt=0.55,
+    )
+
+
 def _muzyka():
     """Osiem taktów w a-moll: bas, cichy rytm i rzadka melodia."""
     osemka = 5906  # próbek, czyli ok. 112 uderzeń na minutę
@@ -237,6 +256,8 @@ PRZEPISY = {
     "miecz": _miecz,
     "podniesienie": _podniesienie,
     "pekniecie": _pekniecie,
+    "bazooka": _bazooka,
+    "wybuch": _wybuch,
 }
 NAZWY = tuple(PRZEPISY)
 MUZYKA = "muzyka"
