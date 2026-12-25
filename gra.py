@@ -7,6 +7,7 @@ import pygame
 from animacje import Animator, Efekty, Malarz
 from dzwieki import Dzwieki
 from ksztalty import kat, obroc, wierzcholki, zwykly
+from menu import EDYTUJ, GRAJ, MAPA, WYJSCIE, Mapy, Menu, Ustawienia, rysuj_wynik
 from swiat import (
     KROK, MAKS_ZYCIE, PRZESUNIECIA, SZEROKOSC, WYSOKOSC, Edytor, Patyczak,
     rozstrzygnij_ciosy, wczytaj_mape, zapisz_mape, zawiniete,
@@ -16,13 +17,12 @@ PLIK_MAPY = Path(__file__).with_name("mapa.json")
 TLO = (0, 0, 0)  # czarny, bo projektor nie świeci wtedy na ścianę
 KOLOR_PLATFORM = (235, 235, 235)
 KOLOR_EDYTORA = (255, 200, 40)
-KOLORY_GRACZY = [(60, 190, 255), (255, 95, 80)]
 # lewo, prawo, skok, kucanie, cios
 KLAWISZE = [
     (pygame.K_a, pygame.K_d, pygame.K_w, pygame.K_s, pygame.K_c),
     (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP, pygame.K_DOWN, pygame.K_COMMA),
 ]
-NAZWY_GRACZY = ["niebieski", "czerwony"]
+LICZBA_GRACZY = len(KLAWISZE)
 PRZYCISK_SKOKU, PRZYCISK_CIOSU = 0, 2
 PRZERWA_PO_RUNDZIE = 3  # sekundy
 MARTWA_STREFA = 0.25
@@ -36,11 +36,11 @@ GLOSNE_LADOWANIE = 150  # prędkość spadania, od której słychać lądowanie
 PODPOWIEDZ_GRY = (
     "G1: A D W, S kucanie, C cios    "
     "G2: strzałki, przecinek cios    "
-    "Tab: platformy    M: dźwięk    F2: zwolnij    F11: ekran    Esc: wyjście"
+    "Tab: platformy    M: dźwięk    F2: zwolnij    F11: ekran    Esc: menu"
 )
 PODPOWIEDZ_EDYTORA = (
     "USTAWIANIE    środek: przesuń    krawędź: zmień rozmiar    "
-    "puste: nowa    prawy: usuń    kółko: obrót    K: kształt    M: dźwięk    Tab: graj"
+    "puste: nowa    prawy: usuń    kółko: obrót    K: kształt    M: dźwięk    Tab: graj    Esc: menu"
 )
 
 
@@ -72,8 +72,20 @@ def dzwiek_ruchu(gracz, przed):
     return None
 
 
+def rysuj_platforme(ekran, p, grubosc=3):
+    if zwykly(p):
+        pygame.draw.rect(ekran, KOLOR_PLATFORM, p, grubosc, 4)
+        return
+    # Figura może wystawać za krawędź i wracać z drugiej strony.
+    for d in PRZESUNIECIA:
+        pygame.draw.polygon(ekran, KOLOR_PLATFORM, wierzcholki(p.move(d)), grubosc)
+
+
 class Gra:
-    def __init__(self, plik_mapy=PLIK_MAPY):
+    """Trzy tryby: menu, ustawianie platform (edycja) i walka."""
+
+    def __init__(self, plik_mapy=PLIK_MAPY, od_razu=False):
+        """od_razu: pomija menu i zaczyna mecz. Ustawienia i mapy leżą obok pliku mapy."""
         pygame.init()
         tryb = (SZEROKOSC, WYSOKOSC), pygame.SCALED | pygame.RESIZABLE
         try:
@@ -90,13 +102,60 @@ class Gra:
         self.dziala = True
         self.czas = 0.0
         self.pady = []  # kolejność podłączenia = numer gracza
-        self.gracze = [Patyczak(i, k) for i, k in enumerate(KOLORY_GRACZY)]
+        self.dzwieki = Dzwieki()
+        self.menu = Menu(
+            self.dzwieki, LICZBA_GRACZY,
+            Ustawienia(plik_mapy.with_name("ustawienia.json")),
+            Mapy(plik_mapy, plik_mapy.with_name("mapy")),
+            lambda ekran, p: rysuj_platforme(ekran, p, 7),  # grubo, bo to miniatura
+        )
+        self.w_menu = True
+        self.mecz_trwa = False
+        self.gracze = [Patyczak(i, k) for i, k in enumerate(self.menu.kolory())]
         self.efekty = Efekty()
         self.malarz = Malarz()
         self.animatory = [Animator(self.efekty) for _ in self.gracze]
         self.zwolnione = False
-        self.dzwieki = Dzwieki()
+        if od_razu:
+            self.zacznij_mecz()
+        else:
+            self.otworz_menu()
+
+    def otworz_menu(self, ekran="start", wybrany=0):
+        """Wraca do menu; rozpoczęty mecz przepada."""
+        self.w_menu = True
+        self.edycja = self.mecz_trwa = False
+        self.menu.pokaz(ekran, wybrany)
+        self.dzwieki.start_muzyki()
+
+    def zacznij_mecz(self):
+        self.menu.nowy_mecz()
+        self.w_menu = self.edycja = False
+        self.mecz_trwa = True
+        self.czas = 0.0  # podpowiedź klawiszy pokazuje się na początku meczu
+        for gracz, kolor in zip(self.gracze, self.menu.kolory()):
+            gracz.kolor = kolor
         self.nowa_runda()
+
+    def po_rundzie(self):
+        """Następna runda albo, gdy ktoś wygrał mecz, ekran końca."""
+        if self.menu.mecz.zwyciezca is None:
+            self.nowa_runda()
+        else:
+            self.otworz_menu("koniec")
+
+    def wykonaj(self, akcja):
+        """Robi to, co wybrano w menu."""
+        if akcja == GRAJ:
+            self.zacznij_mecz()
+        elif akcja == EDYTUJ:
+            self.w_menu = False
+            self.edycja = True
+            self.dzwieki.zatrzymaj()
+        elif akcja == MAPA:
+            self.platformy[:] = self.menu.platformy
+        elif akcja == WYJSCIE:
+            self.dziala = False
 
     def nowa_runda(self):
         self.koniec = None  # napis po rundzie; None = walka trwa
@@ -112,41 +171,57 @@ class Gra:
         self.dzwieki.graj("runda")
         self.dzwieki.start_muzyki()
 
-    def przelacz_edycje(self):
+    def zakoncz_edycje(self):
         self.edytor.pusc()
-        self.edycja = not self.edycja
-        if self.edycja:
+        self.edycja = False
+        zapisz_mape(self.plik_mapy, self.platformy)
+
+    def przelacz_edycje(self):
+        if not self.edycja:
+            self.edycja = True
             self.dzwieki.zatrzymaj()
+            return
+        self.zakoncz_edycje()
+        if self.mecz_trwa:
+            self.po_rundzie()
         else:
-            zapisz_mape(self.plik_mapy, self.platformy)
-            self.nowa_runda()
+            self.zacznij_mecz()
+
+    def wroc_do_menu(self):
+        if self.edycja:
+            self.zakoncz_edycje()
+            self.otworz_menu(wybrany=1)  # wskazuje Ustaw platformy
+        else:
+            self.otworz_menu()
 
     def obsluz(self, z):
-        if z.type == pygame.QUIT:
+        if z.type == pygame.JOYDEVICEADDED:
+            self.pady.append(pygame.joystick.Joystick(z.device_index))
+        elif z.type == pygame.JOYDEVICEREMOVED:
+            self.pady = [p for p in self.pady if p.get_instance_id() != z.instance_id]
+        elif z.type == pygame.KEYDOWN and z.key == pygame.K_F11:
+            pygame.display.toggle_fullscreen()
+        elif self.w_menu:
+            self.wykonaj(self.menu.obsluz(z))
+        elif z.type == pygame.QUIT:
             self.dziala = False
         elif z.type == pygame.KEYDOWN:
             if z.key == pygame.K_ESCAPE:
-                self.dziala = False
+                self.wroc_do_menu()
             elif z.key == pygame.K_TAB:
                 self.przelacz_edycje()
             elif z.key == pygame.K_k and self.edycja:
                 self.edytor.zmien_ksztalt(self.kursor)
             elif z.key == pygame.K_m:
-                self.dzwieki.przelacz_wyciszenie()
+                self.menu.przelacz_wyciszenie()
             elif z.key == pygame.K_F2:
                 self.zwolnione = not self.zwolnione
-            elif z.key == pygame.K_F11:
-                pygame.display.toggle_fullscreen()
             elif not self.edycja and not self.koniec:
                 for gracz, (_, _, skok, _, cios) in zip(self.gracze, KLAWISZE):
                     if z.key == skok:
                         gracz.skocz()
                     elif z.key == cios:
                         gracz.uderz()
-        elif z.type == pygame.JOYDEVICEADDED:
-            self.pady.append(pygame.joystick.Joystick(z.device_index))
-        elif z.type == pygame.JOYDEVICEREMOVED:
-            self.pady = [p for p in self.pady if p.get_instance_id() != z.instance_id]
         elif z.type == pygame.JOYBUTTONDOWN and not self.edycja and not self.koniec:
             for gracz, pad in zip(self.gracze, self.pady):
                 if pad.get_instance_id() != z.instance_id:
@@ -183,6 +258,9 @@ class Gra:
         return numer < len(self.pady) and pad_kuca(self.pady[numer])
 
     def krok(self):
+        if self.w_menu:
+            self.menu.krok()
+            return
         self.czas += KROK
         if self.edycja:
             return
@@ -193,7 +271,7 @@ class Gra:
         if self.koniec:
             self.do_nowej_rundy -= KROK
             if self.do_nowej_rundy <= 0:
-                self.nowa_runda()
+                self.po_rundzie()
                 return
         if self.stop > 0:
             self.stop -= KROK
@@ -247,7 +325,9 @@ class Gra:
         zywi = [g for g in self.gracze if g.zycie > 0]
         if len(zywi) == len(self.gracze):
             return
-        self.koniec = f"Wygrywa {NAZWY_GRACZY[zywi[0].numer]}!" if zywi else "Remis!"
+        zwyciezca = zywi[0].numer if zywi else None
+        self.menu.mecz.runda(zwyciezca)
+        self.koniec = f"Wygrywa {self.menu.nazwy_graczy()[zwyciezca]}!" if zywi else "Remis!"
         if zywi:
             self.dzwieki.graj("wygrana")
         self.do_nowej_rundy = PRZERWA_PO_RUNDZIE
@@ -256,23 +336,21 @@ class Gra:
 
     def rysuj(self, alfa=1.0):
         """alfa: ułamek następnego kroku fizyki, od 0 do 1, do wygładzenia ruchu."""
+        if self.w_menu:
+            self.menu.rysuj(self.ekran, alfa)
+            return
         self.ekran.fill(TLO)
         for p in self.platformy:
             if self.edycja:
                 self.rysuj_platforme_w_edycji(p)
-            elif zwykly(p):
-                pygame.draw.rect(self.ekran, KOLOR_PLATFORM, p, 3, 4)
             else:
-                # Figura może wystawać za krawędź i wracać z drugiej strony.
-                for d in PRZESUNIECIA:
-                    pygame.draw.polygon(
-                        self.ekran, KOLOR_PLATFORM, wierzcholki(p.move(d)), 3
-                    )
+                rysuj_platforme(self.ekran, p)
         if not self.edycja:
             for gracz, anim in zip(self.gracze, self.animatory):
                 self.malarz.rysuj(self.ekran, anim, gracz.kolor, TLO, alfa)
                 self.rysuj_zycie(gracz)
             self.efekty.rysuj(self.ekran)
+            rysuj_wynik(self.ekran, self.menu.mecz, self.menu.kolory())
             if self.koniec:
                 self.rysuj_koniec()
         if self.edycja:
@@ -320,7 +398,9 @@ class Gra:
         while self.dziala:
             # Po przycięciu komputera nadrabiamy najwyżej 0,1 s.
             czas_klatki = min(zegar.tick(144) / 1000, 0.1)
-            zalegle += czas_klatki * (ZWOLNIENIE if self.zwolnione else 1)
+            zalegle += czas_klatki * (
+                ZWOLNIENIE if self.zwolnione and not self.w_menu else 1
+            )
             for zdarzenie in pygame.event.get():
                 self.obsluz(zdarzenie)
             while zalegle >= KROK:

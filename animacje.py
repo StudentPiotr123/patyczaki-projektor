@@ -463,7 +463,7 @@ class Animator:
             kulka = [*KULKA]
             for i in (1, 9, 11):
                 kulka[i] -= 17
-            return "salto", mieszaj_pozy(nogi[1], kulka, zwiniecie)
+            return f"salto {nogi[0]}", mieszaj_pozy(nogi[1], kulka, zwiniecie)
         if self.przewrot > 0:
             return "przewrot", KULKA
         if self.laduje > 0:

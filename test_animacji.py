@@ -26,7 +26,7 @@ class TestAnimacji(unittest.TestCase):
         random.seed(3)
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.gra = Gra(Path(folder.name) / "mapa.json")
+        self.gra = Gra(Path(folder.name) / "mapa.json", od_razu=True)
         self.gra.platformy[:] = [pygame.Rect(0, 600, SZEROKOSC, 40)]
         self.a, self.b = self.gra.gracze
         self.a.cialo.midbottom, self.b.cialo.midbottom = (400, 600), (445, 600)

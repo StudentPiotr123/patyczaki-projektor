@@ -9,6 +9,14 @@ Wzór wpisu:
 
 ---
 
+## 0.10.0 (2026-12-25)
+- Gra zaczyna się w menu: Graj, Ustaw platformy, Mapy, Ustawienia, Wyjście. Działa na klawiaturę, myszkę i kontroler.
+- Dodano mecze do ustalonej liczby wygranych rund (domyślnie 3), wynik na górze ekranu, ekran końca i rewanż.
+- Dodano zapis, wczytywanie z podglądem i usuwanie nazwanych map; niezapisana obecna mapa trafia przed wczytaniem innej do kopii.
+- Dodano wybór kolorów graczy oraz zapamiętywane głośności i wyciszenie; klawisz M zmienia to samo ustawienie.
+- Esc wraca do menu zamiast zamykać grę. Czerwony gracz ma nieco inny odcień.
+- Naprawiono przeskok animacji, gdy patyczak kończył salto przy ścianie.
+
 ## 0.9.0 (2026-12-25)
 - Dodano nowe kształty platform: elipsy i koła oraz obracane prostokąty (skosy), także działające przez krawędzie planszy.
 - Po skosach i kołach można chodzić, skakać i wybijać się od ich stromych boków; zasłaniają ciosy, a stopy w animacji sięgają podłoża.

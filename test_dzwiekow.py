@@ -157,7 +157,7 @@ class TestDzwiekowWGrze(unittest.TestCase):
         # Podłoga i wysoka ściana.
         self.plik.write_text("[[0, 620, 1280, 40], [600, 200, 60, 420]]")
         with mock.patch.object(modul_gry, "Dzwieki") as klasa:
-            self.gra = modul_gry.Gra(self.plik)
+            self.gra = modul_gry.Gra(self.plik, od_razu=True)
         self.nagrane = klasa.return_value
         self.a, self.b = self.gra.gracze
         self.a.cialo.bottomleft, self.b.cialo.bottomleft = (100, 620), (900, 620)
@@ -265,8 +265,9 @@ class TestDzwiekowWGrze(unittest.TestCase):
         self.nagrane.start_muzyki.assert_called_once()
 
     def test_klawisz_m(self):
+        self.nagrane.wycisz.reset_mock()
         self.klawisz(pygame.K_m)
-        self.nagrane.przelacz_wyciszenie.assert_called_once()
+        self.nagrane.wycisz.assert_called_once_with(True)
 
     def test_podpowiedzi_mieszcza_sie_na_ekranie(self):
         for tekst in (modul_gry.PODPOWIEDZ_GRY, modul_gry.PODPOWIEDZ_EDYTORA):
@@ -277,7 +278,7 @@ class TestDzwiekowWGrze(unittest.TestCase):
         pygame.quit()
         self.addCleanup(pygame.quit)
         with mock.patch.dict(os.environ, SDL_AUDIODRIVER="nie_ma_takiego"):
-            self.gra = modul_gry.Gra(self.plik)
+            self.gra = modul_gry.Gra(self.plik, od_razu=True)
         self.assertFalse(self.gra.dzwieki.dostepne)
         for klawisz in (pygame.K_w, pygame.K_c, pygame.K_m, pygame.K_TAB, pygame.K_TAB):
             self.klawisz(klawisz)

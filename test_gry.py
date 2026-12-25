@@ -378,7 +378,7 @@ class TestKsztaltow(unittest.TestCase):
 
     def test_edytor_przez_zdarzenia(self):
         with tempfile.TemporaryDirectory() as folder:
-            gra = Gra(Path(folder) / "mapa.json")
+            gra = Gra(Path(folder) / "mapa.json", od_razu=True)
 
             def zdarzenie(typ, **dane):
                 gra.obsluz(pygame.Event(typ, dane))
@@ -409,7 +409,7 @@ class TestCalejGry(unittest.TestCase):
                 self.assertEqual(wczytaj_mape(self.plik), domyslna_mapa())
 
     def test_edycja_przez_zdarzenia(self):
-        gra = Gra(self.plik)
+        gra = Gra(self.plik, od_razu=True)
         ile = len(gra.platformy)
 
         def zdarzenie(typ, **dane):
@@ -432,7 +432,7 @@ class TestCalejGry(unittest.TestCase):
         self.assertTrue(all(g.vy < 0 for g in gra.gracze))
 
     def test_wygrana_i_nowa_runda(self):
-        gra = Gra(self.plik)
+        gra = Gra(self.plik, od_razu=True)
         a, b = gra.gracze
         for _ in range(10):
             gra.krok()
