@@ -5,6 +5,7 @@ from pathlib import Path
 import pygame
 
 from animacje import Animator, Efekty, Malarz
+from dzwieki import Dzwieki
 from ksztalty import kat, obroc, wierzcholki, zwykly
 from swiat import (
     KROK, MAKS_ZYCIE, PRZESUNIECIA, SZEROKOSC, WYSOKOSC, Edytor, Patyczak,
@@ -30,15 +31,16 @@ STOP_TRAFIENIA = 0.055  # krótkie zatrzymanie w chwili trafienia, żeby cios by
 STOP_MOCNEGO = 0.09
 STOP_KONCA = 0.15
 ZWOLNIENIE = 0.2  # tempo gry po wciśnięciu F2
+GLOSNE_LADOWANIE = 150  # prędkość spadania, od której słychać lądowanie
 
 PODPOWIEDZ_GRY = (
     "G1: A D W, S kucanie, C cios    "
     "G2: strzałki, przecinek cios    "
-    "Tab: platformy    F2: zwolnij    F11: ekran    Esc: wyjście"
+    "Tab: platformy    M: dźwięk    F2: zwolnij    F11: ekran    Esc: wyjście"
 )
 PODPOWIEDZ_EDYTORA = (
     "USTAWIANIE    środek: przesuń    krawędź: zmień rozmiar    "
-    "puste: nowa    prawy: usuń    kółko: obrót    K: kształt    Tab: graj"
+    "puste: nowa    prawy: usuń    kółko: obrót    K: kształt    M: dźwięk    Tab: graj"
 )
 
 
@@ -55,6 +57,19 @@ def pad_kuca(pad):
     if pad.get_numhats() and pad.get_hat(0)[1] < 0:
         return True
     return pad.get_numaxes() > 1 and pad.get_axis(1) > 0.5
+
+
+def dzwiek_ruchu(gracz, przed):
+    """Nazwa dźwięku po kroku fizyki albo None; przed to (vy, odrzut, na_ziemi) sprzed kroku."""
+    vy, odrzut, na_ziemi = przed
+    # W czasie kroku tylko skok może rozpędzić patyczaka w górę...
+    if gracz.vy < 0 and gracz.vy < vy:
+        # ...a tylko wybicie od ściany może wzmocnić lub odwrócić odrzut.
+        od_sciany = abs(gracz.odrzut) > abs(odrzut) or gracz.odrzut * odrzut < 0
+        return "odbicie" if od_sciany else "skok"
+    if gracz.na_ziemi and not na_ziemi and vy > GLOSNE_LADOWANIE:
+        return "ladowanie"
+    return None
 
 
 class Gra:
@@ -80,6 +95,7 @@ class Gra:
         self.malarz = Malarz()
         self.animatory = [Animator(self.efekty) for _ in self.gracze]
         self.zwolnione = False
+        self.dzwieki = Dzwieki()
         self.nowa_runda()
 
     def nowa_runda(self):
@@ -93,11 +109,15 @@ class Gra:
             gracz.zwrot = 1 if gracz.cialo.centerx < SZEROKOSC / 2 else -1
         for anim, gracz in zip(self.animatory, self.gracze):
             anim.resetuj(gracz)
+        self.dzwieki.graj("runda")
+        self.dzwieki.start_muzyki()
 
     def przelacz_edycje(self):
         self.edytor.pusc()
         self.edycja = not self.edycja
-        if not self.edycja:
+        if self.edycja:
+            self.dzwieki.zatrzymaj()
+        else:
             zapisz_mape(self.plik_mapy, self.platformy)
             self.nowa_runda()
 
@@ -111,6 +131,8 @@ class Gra:
                 self.przelacz_edycje()
             elif z.key == pygame.K_k and self.edycja:
                 self.edytor.zmien_ksztalt(self.kursor)
+            elif z.key == pygame.K_m:
+                self.dzwieki.przelacz_wyciszenie()
             elif z.key == pygame.K_F2:
                 self.zwolnione = not self.zwolnione
             elif z.key == pygame.K_F11:
@@ -181,13 +203,20 @@ class Gra:
         for gracz in self.gracze:
             # Po walce nikt nie steruje, ale zwycięzca może jeszcze dolecieć na ziemię.
             ruch = 0 if self.koniec else self.ruch_gracza(gracz.numer, wcisniete)
+            przed_krokiem = gracz.vy, gracz.odrzut, gracz.na_ziemi
             gracz.krok(
                 ruch, self.platformy,
                 not self.koniec and self.czy_kuca(gracz.numer, wcisniete),
             )
+            if gracz.zycie > 0 and (dzwiek := dzwiek_ruchu(gracz, przed_krokiem)):
+                self.dzwieki.graj(dzwiek)
         przed = [g.zycie for g in self.gracze]
+        bijacy = [i for i, g in enumerate(self.gracze) if g.chce_uderzyc]
         rozstrzygnij_ciosy(self.gracze, self.platformy)
         trafieni = [i for i, g in enumerate(self.gracze) if g.zycie < przed[i]]
+        for i in bijacy:
+            if 1 - i not in trafieni:
+                self.dzwieki.graj("cios")
         if not self.koniec:
             self.sprawdz_koniec()
         # Przy trafieniu najpierw dolatuje cios, a dopiero potem trafiony odlatuje.
@@ -206,6 +235,7 @@ class Gra:
         cel, anim = self.gracze[numer], self.animatory[numer]
         mocne = self.animatory[1 - numer].mocny_cios()
         anim.oberwie_mocno = mocne
+        self.dzwieki.graj("mocne_trafienie" if mocne else "trafienie")
         kierunek = 1 if cel.odrzut > 0 else -1
         self.efekty.trafienie(
             cel.cialo.centerx - kierunek * 8, cel.cialo.top + (14 if cel.kuca else 24), kierunek, mocne
@@ -218,6 +248,8 @@ class Gra:
         if len(zywi) == len(self.gracze):
             return
         self.koniec = f"Wygrywa {NAZWY_GRACZY[zywi[0].numer]}!" if zywi else "Remis!"
+        if zywi:
+            self.dzwieki.graj("wygrana")
         self.do_nowej_rundy = PRZERWA_PO_RUNDZIE
         for gracz, anim in zip(self.gracze, self.animatory):
             anim.wygral = gracz.zycie > 0

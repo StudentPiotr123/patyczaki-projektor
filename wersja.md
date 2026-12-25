@@ -9,6 +9,12 @@ Wzór wpisu:
 
 ---
 
+## 0.8.0 (2026-12-25)
+- Dodano dźwięki: cios, trafienie, mocne trafienie, skok, odbicie od ściany, lądowanie, początek rundy i wygrana.
+- Dodano muzykę podczas walki; w ustawianiu platform jest cisza.
+- Dodano klawisz M, który wycisza i przywraca dźwięk.
+- Dodano testy dźwięków, także bez karty dźwiękowej.
+
 ## 0.7.0 (2026-12-25)
 - Dodano animacje ruchu: bieg bez ślizgania stóp, hamowanie, zwrot, salta, lądowanie, przewrót i kucanie.
 - Dodano serie różnych ciosów stojąc, w biegu, w powietrzu i w kuckach; obrażenia bez zmian.
