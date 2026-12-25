@@ -9,10 +9,13 @@ from animacje import Animator, Efekty, Malarz
 from bronie import Bronie
 from dzwieki import Dzwieki
 from ksztalty import kat, obroc, wierzcholki, zwykly
-from menu import EDYTUJ, GRAJ, MAPA, WYJSCIE, Mapy, Menu, Ustawienia, rysuj_wynik
+from menu import (
+    EDYTUJ, GRACZE_Z_KLAWIATURA, GRAJ, MAPA, WYJSCIE, Mapy, Menu, Ustawienia, napis,
+    opis_braku, rysuj_wynik,
+)
 from swiat import (
     KROK, MAKS_ZYCIE, PRZESUNIECIA, SZEROKOSC, WYSOKOSC, Edytor, Patyczak,
-    rozstrzygnij_ciosy, wczytaj_mape, zapisz_mape, zawiniete,
+    rozstaw, rozstrzygnij_ciosy, wczytaj_mape, wynik_rundy, zapisz_mape, zawiniete,
 )
 
 PLIK_MAPY = Path(__file__).with_name("mapa.json")
@@ -24,7 +27,6 @@ KLAWISZE = [
     (pygame.K_a, pygame.K_d, pygame.K_w, pygame.K_s, pygame.K_c),
     (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP, pygame.K_DOWN, pygame.K_COMMA),
 ]
-LICZBA_GRACZY = len(KLAWISZE)
 PRZYCISK_SKOKU, PRZYCISK_CIOSU, PRZYCISK_MENU = 0, 2, 7
 PRZERWA_PO_RUNDZIE = 3  # sekundy
 MARTWA_STREFA = 0.25
@@ -59,6 +61,12 @@ def pad_kuca(pad):
     if pad.get_numhats() and pad.get_hat(0)[1] < 0:
         return True
     return pad.get_numaxes() > 1 and pad.get_axis(1) > 0.5
+
+
+def kolejnosc_padow(liczba_graczy):
+    """Numery graczy (od 0) w kolejności, w jakiej dostają kontrolery."""
+    bez_klawiatury = list(range(GRACZE_Z_KLAWIATURA, liczba_graczy))
+    return bez_klawiatury + list(range(GRACZE_Z_KLAWIATURA))
 
 
 def dzwiek_ruchu(gracz, przed):
@@ -103,26 +111,36 @@ class Gra:
         self.kursor = (0, 0)  # ostatnia pozycja myszy w edytorze
         self.dziala = True
         self.czas = 0.0
-        self.pady = []  # kolejność podłączenia = numer gracza
+        self.pady = []  # w kolejności podłączenia; kto który dostaje: kolejnosc_padow()
         self.dzwieki = Dzwieki()
         self.menu = Menu(
-            self.dzwieki, LICZBA_GRACZY,
+            self.dzwieki, None,
             Ustawienia(plik_mapy.with_name("ustawienia.json")),
             Mapy(plik_mapy, plik_mapy.with_name("mapy")),
             lambda ekran, p: rysuj_platforme(ekran, p, 7),  # grubo, bo to miniatura
         )
+        self.menu.liczba_padow = 0
         self.w_menu = True
         self.mecz_trwa = False
-        self.gracze = [Patyczak(i, k) for i, k in enumerate(self.menu.kolory())]
         self.efekty = Efekty()
         self.malarz = Malarz()
-        self.animatory = [Animator(self.efekty) for _ in self.gracze]
+        self.stworz_graczy()
         self.bronie = Bronie()
         self.zwolnione = False
         if od_razu:
             self.zacznij_mecz()
         else:
             self.otworz_menu()
+
+    def stworz_graczy(self):
+        self.gracze = [Patyczak(i, k) for i, k in enumerate(self.menu.kolory())]
+        self.animatory = [Animator(self.efekty) for _ in self.gracze]
+
+    def pad_gracza(self, numer):
+        for pad, czyj in zip(self.pady, kolejnosc_padow(len(self.gracze))):
+            if czyj == numer:
+                return pad
+        return None
 
     def otworz_menu(self, ekran="start", wybrany=0):
         """Wraca do menu; rozpoczęty mecz przepada."""
@@ -132,6 +150,13 @@ class Gra:
         self.dzwieki.start_muzyki()
 
     def zacznij_mecz(self):
+        if self.menu.brakuje_padow():
+            # Nie zaczynamy meczu z graczem, którym nikt nie steruje.
+            self.otworz_menu()
+            self.menu.powiedz_o_braku()
+            return
+        if len(self.gracze) != self.menu.liczba_graczy:
+            self.stworz_graczy()
         self.menu.nowy_mecz()
         self.w_menu = self.edycja = False
         self.mecz_trwa = True
@@ -143,6 +168,11 @@ class Gra:
     def po_rundzie(self):
         """Następna runda albo, gdy ktoś wygrał mecz, ekran końca."""
         if self.menu.mecz.zwyciezca is None:
+            if self.menu.brakuje_padow():
+                # Runda poczeka, aż kontroler wróci; wynik meczu zostaje.
+                self.koniec = self.koniec or "Przerwa"
+                self.do_nowej_rundy = 0.0
+                return
             self.nowa_runda()
         else:
             self.otworz_menu("koniec")
@@ -167,7 +197,8 @@ class Gra:
         self.paski = [float(MAKS_ZYCIE)] * len(self.gracze)
         for gracz in self.gracze:
             gracz.zycie = MAKS_ZYCIE
-            gracz.wstaw(self.platformy)
+        rozstaw(self.gracze, self.platformy)
+        for gracz in self.gracze:
             gracz.zwrot = 1 if gracz.cialo.centerx < SZEROKOSC / 2 else -1
         self.bronie.nowa_runda()
         for anim, gracz in zip(self.animatory, self.gracze):
@@ -194,15 +225,17 @@ class Gra:
     def wroc_do_menu(self):
         if self.edycja:
             self.zakoncz_edycje()
-            self.otworz_menu(wybrany=1)  # wskazuje Ustaw platformy
+            self.otworz_menu(wybrany=2)  # wskazuje Ustaw platformy
         else:
             self.otworz_menu()
 
     def obsluz(self, z):
         if z.type == pygame.JOYDEVICEADDED:
             self.pady.append(pygame.joystick.Joystick(z.device_index))
+            self.menu.liczba_padow = len(self.pady)
         elif z.type == pygame.JOYDEVICEREMOVED:
             self.pady = [p for p in self.pady if p.get_instance_id() != z.instance_id]
+            self.menu.liczba_padow = len(self.pady)
         elif z.type == pygame.KEYDOWN and z.key == pygame.K_F11:
             pygame.display.toggle_fullscreen()
         elif self.w_menu:
@@ -222,6 +255,8 @@ class Gra:
                 self.zwolnione = not self.zwolnione
             elif not self.edycja and not self.koniec:
                 for gracz, (_, _, skok, _, cios) in zip(self.gracze, KLAWISZE):
+                    if gracz.zycie <= 0:
+                        continue
                     if z.key == skok:
                         gracz.skocz()
                     elif z.key == cios:
@@ -229,8 +264,9 @@ class Gra:
         elif z.type == pygame.JOYBUTTONDOWN and z.button == PRZYCISK_MENU:
             self.wroc_do_menu()
         elif z.type == pygame.JOYBUTTONDOWN and not self.edycja and not self.koniec:
-            for gracz, pad in zip(self.gracze, self.pady):
-                if pad.get_instance_id() != z.instance_id:
+            for gracz in self.gracze:
+                pad = self.pad_gracza(gracz.numer)
+                if not pad or pad.get_instance_id() != z.instance_id or gracz.zycie <= 0:
                     continue
                 if z.button == PRZYCISK_SKOKU:
                     gracz.skocz()
@@ -252,16 +288,20 @@ class Gra:
                 self.edytor.pusc()
 
     def ruch_gracza(self, numer, wcisniete):
-        lewo, prawo = KLAWISZE[numer][:2]
-        ruch = wcisniete[prawo] - wcisniete[lewo]
-        if not ruch and numer < len(self.pady):
-            ruch = ruch_pada(self.pady[numer])
+        ruch = 0
+        if numer < len(KLAWISZE):
+            lewo, prawo = KLAWISZE[numer][:2]
+            ruch = wcisniete[prawo] - wcisniete[lewo]
+        pad = self.pad_gracza(numer)
+        if not ruch and pad:
+            ruch = ruch_pada(pad)
         return ruch
 
     def czy_kuca(self, numer, wcisniete):
-        if wcisniete[KLAWISZE[numer][3]]:
+        if numer < len(KLAWISZE) and wcisniete[KLAWISZE[numer][3]]:
             return True
-        return numer < len(self.pady) and pad_kuca(self.pady[numer])
+        pad = self.pad_gracza(numer)
+        return bool(pad) and pad_kuca(pad)
 
     def krok(self):
         if self.w_menu:
@@ -276,7 +316,8 @@ class Gra:
         ]
         if self.koniec:
             self.do_nowej_rundy -= KROK
-            if self.do_nowej_rundy <= 0:
+            czeka_na_pad = self.menu.mecz.zwyciezca is None and self.menu.brakuje_padow()
+            if self.do_nowej_rundy <= 0 and not czeka_na_pad:
                 self.po_rundzie()
                 return
         if self.stop > 0:
@@ -286,11 +327,13 @@ class Gra:
         wcisniete = pygame.key.get_pressed()
         for gracz in self.gracze:
             # Po walce nikt nie steruje, ale zwycięzca może jeszcze dolecieć na ziemię.
-            ruch = 0 if self.koniec else self.ruch_gracza(gracz.numer, wcisniete)
+            # Pokonany w trwającej rundzie też już nie steruje.
+            steruje = not self.koniec and gracz.zycie > 0
+            ruch = self.ruch_gracza(gracz.numer, wcisniete) if steruje else 0
             przed_krokiem = gracz.vy, gracz.odrzut, gracz.na_ziemi
             gracz.krok(
                 ruch, self.platformy,
-                not self.koniec and self.czy_kuca(gracz.numer, wcisniete),
+                steruje and self.czy_kuca(gracz.numer, wcisniete),
             )
             if gracz.zycie > 0 and (dzwiek := dzwiek_ruchu(gracz, przed_krokiem)):
                 self.dzwieki.graj(dzwiek)
@@ -299,17 +342,17 @@ class Gra:
         trafienia_bronia = self.obsluz_bronie(zdarzenia)
         przed = [g.zycie for g in self.gracze]
         bijacy = [i for i, g in enumerate(self.gracze) if g.chce_uderzyc]
-        rozstrzygnij_ciosy(self.gracze, self.platformy)
+        ciosy = rozstrzygnij_ciosy(self.gracze, self.platformy)
         trafieni = [i for i, g in enumerate(self.gracze) if g.zycie < przed[i]]
         for i in bijacy:
-            if 1 - i not in trafieni:
+            if all(bil != i for bil, _ in ciosy):
                 self.dzwieki.graj("cios")
         if not self.koniec:
             self.sprawdz_koniec()
         # Przy trafieniu najpierw dolatuje cios, a dopiero potem trafiony odlatuje.
         self.animuj(stop=bool(trafieni or trafienia_bronia))
         for i in trafieni:
-            mocne = self.animatory[1 - i].mocny_cios()
+            mocne = any(self.animatory[bil].mocny_cios() for bil, cel in ciosy if cel == i)
             self.dzwieki.graj("mocne_trafienie" if mocne else "trafienie")
             self.pokaz_trafienie(i, mocne)
         for z in trafienia_bronia:
@@ -327,9 +370,15 @@ class Gra:
 
     def animuj(self, stop=False):
         przeszkody = zawiniete(self.platformy)
-        a, b = (g.cialo for g in self.gracze)
-        blisko = abs(a.centerx - b.centerx) < 170 and abs(a.centery - b.centery) < 60
         for gracz, anim in zip(self.gracze, self.animatory):
+            a = gracz.cialo
+            # Gardę unosi się, gdy któryś żywy przeciwnik jest blisko.
+            blisko = any(
+                g is not gracz and g.zycie > 0
+                and abs(a.centerx - g.cialo.centerx) < 170
+                and abs(a.centery - g.cialo.centery) < 60
+                for g in self.gracze
+            )
             anim.bron = self.bronie.bron(gracz)
             anim.krok(gracz, przeszkody, blisko and not self.koniec, stop)
 
@@ -344,13 +393,15 @@ class Gra:
         self.stop = max(self.stop, nowy_stop)
 
     def sprawdz_koniec(self):
-        zywi = [g for g in self.gracze if g.zycie > 0]
-        if len(zywi) == len(self.gracze):
+        koniec, zwyciezca = wynik_rundy(self.gracze)
+        if not koniec:
             return
-        zwyciezca = zywi[0].numer if zywi else None
         self.menu.mecz.runda(zwyciezca)
-        self.koniec = f"Wygrywa {self.menu.nazwy_graczy()[zwyciezca]}!" if zywi else "Remis!"
-        if zywi:
+        self.koniec = (
+            "Remis!" if zwyciezca is None
+            else f"Wygrywa {self.menu.nazwy_graczy()[zwyciezca]}!"
+        )
+        if zwyciezca is not None:
             self.dzwieki.graj("wygrana")
         self.do_nowej_rundy = PRZERWA_PO_RUNDZIE
         for gracz, anim in zip(self.gracze, self.animatory):
@@ -377,6 +428,9 @@ class Gra:
             rysuj_wynik(self.ekran, self.menu.mecz, self.menu.kolory())
             if self.koniec:
                 self.rysuj_koniec()
+            if self.menu.brakuje_padow():
+                napis(self.ekran, opis_braku(self.menu.brakuje_padow()), 32, KOLOR_EDYTORA,
+                      center=(SZEROKOSC // 2, 190))
         if self.edycja:
             self.rysuj_napis(PODPOWIEDZ_EDYTORA, KOLOR_EDYTORA)
         elif self.czas < CZAS_PODPOWIEDZI:
@@ -387,8 +441,9 @@ class Gra:
         self.ekran.blit(obraz, obraz.get_rect(midbottom=(SZEROKOSC // 2, WYSOKOSC - 12)))
 
     def rysuj_zycie(self, g):
-        pasek = pygame.Rect(0, 16, 300, 18)
-        if g.numer == 0:
+        # Gracze 1 i 2 u góry po lewej i prawej, 3 i 4 w drugim rzędzie pod nimi.
+        pasek = pygame.Rect(0, 16 + 26 * (g.numer // 2), 300, 18)
+        if g.numer % 2 == 0:
             pasek.left = 24
         else:
             pasek.right = SZEROKOSC - 24

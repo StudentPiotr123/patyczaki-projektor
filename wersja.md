@@ -9,6 +9,13 @@ Wzór wpisu:
 
 ---
 
+## 0.12.0 (2026-12-25)
+- Dodano grę dla 2-4 osób: liczbę graczy wybiera się w menu i jest zapamiętywana.
+- Każdy walczy z każdym; rundę wygrywa ostatni żywy. Pokonanego nie da się już trafić i nie steruje.
+- Kontrolery przy 3-4 graczach trafiają najpierw do graczy 3 i 4; bez kontrolera dla nich mecz nie rusza, a po odłączeniu następna runda czeka.
+- Przy 3-4 graczach punkty startu są rozłożone po planszy, a paski życia są w dwóch rzędach.
+- Dodano testy gry wieloosobowej.
+
 ## 0.11.0 (2026-12-25)
 - Dodano bronie spadające na planszę: pistolet, włócznię i miecz. Podnosi się je przez wejście, a używa przyciskiem ciosu.
 - Trafienie bronią zabiera tyle co 2 ciosy; zużyta broń znika i wracają pięści.

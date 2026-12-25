@@ -1,7 +1,8 @@
 """Menu, mecze, kolory graczy, zapisane mapy i ustawienia.
 
 Podłączenie do gry:
-    menu = Menu(dzwieki=dzwieki, liczba_graczy=2)
+    menu = Menu(dzwieki=dzwieki)     # liczba graczy z ustawień; można ją też podać
+    menu.liczba_padow = n            # gdy gra liczy kontrolery; bez nich nie ruszy 3-4
     menu.nowy_mecz()                 # na początku każdego meczu, także po GRAJ
     akcja = menu.obsluz(zdarzenie)   # None albo jedna z wartości:
         GRAJ     zacznij mecz (także rewanż); wynik jest w menu.mecz, kolory w menu.kolory()
@@ -47,6 +48,7 @@ PLIK_USTAWIEN = TU / "ustawienia.json"
 TLO = (0, 0, 0)  # czarny, bo projektor nie świeci wtedy na ścianę
 JASNY, SZARY, OSTRZEZENIE = (240, 240, 240), (135, 135, 135), (255, 200, 40)
 MIN_GRACZY, MAKS_GRACZY = 2, 4
+GRACZE_Z_KLAWIATURA = 2  # pozostali muszą mieć kontroler
 MAKS_RUND = 9
 MAKS_NAZWA = 24
 WIDOCZNE_WIERSZE = 8
@@ -116,6 +118,16 @@ def rysuj_wynik(ekran, mecz, kolory, srodek=(SZEROKOSC // 2, 28), rozmiar=52):
           midtop=(srodek[0], srodek[1] + rozmiar * 0.4))
 
 
+def brakujacy_gracze(liczba_graczy, liczba_padow):
+    """Numery (od 1) graczy, którymi nie ma czym sterować."""
+    return list(range(GRACZE_Z_KLAWIATURA + 1, liczba_graczy + 1))[liczba_padow:]
+
+
+def opis_braku(brakuje):
+    kto = " i ".join(map(str, brakuje))
+    return f"Brak kontrolera dla gracza {kto}. Podłącz go albo zmień liczbę graczy w menu."
+
+
 # --- Ustawienia ------------------------------------------------------------
 
 def _zapisz_tekst(plik, tekst):
@@ -129,6 +141,7 @@ class Ustawienia:
     def __init__(self, plik=PLIK_USTAWIEN):
         self.plik = plik
         self.do_ilu = 3
+        self.liczba_graczy = MIN_GRACZY
         self.glosnosc_dzwiekow = 0.7
         self.glosnosc_muzyki = 0.35
         self.wyciszone = False
@@ -145,6 +158,9 @@ class Ustawienia:
         do_ilu = dane.get("do_ilu")
         if type(do_ilu) is int and 1 <= do_ilu <= MAKS_RUND:
             self.do_ilu = do_ilu
+        graczy = dane.get("liczba_graczy")
+        if type(graczy) is int and MIN_GRACZY <= graczy <= MAKS_GRACZY:
+            self.liczba_graczy = graczy
         for nazwa in ("glosnosc_dzwiekow", "glosnosc_muzyki"):
             wartosc = dane.get(nazwa)
             if type(wartosc) in (int, float) and 0 <= wartosc <= 1:
@@ -397,13 +413,16 @@ def zarys_platformy(ekran, p):
 class Menu:
     """Ekrany: start, mapy, mapa, nazwa, pytanie, ustawienia i koniec."""
 
-    def __init__(self, dzwieki=None, liczba_graczy=2, ustawienia=None, mapy=None,
+    def __init__(self, dzwieki=None, liczba_graczy=None, ustawienia=None, mapy=None,
                  rysuj_platforme=zarys_platformy):
+        self.dzwieki = dzwieki
+        self.ustawienia = ustawienia or Ustawienia()
+        if liczba_graczy is None:
+            liczba_graczy = self.ustawienia.liczba_graczy
         if not MIN_GRACZY <= liczba_graczy <= MAKS_GRACZY:
             raise ValueError(f"Liczba graczy musi być od {MIN_GRACZY} do {MAKS_GRACZY}.")
-        self.dzwieki = dzwieki
         self.liczba_graczy = liczba_graczy
-        self.ustawienia = ustawienia or Ustawienia()
+        self.liczba_padow = None  # None: nikt nie liczy kontrolerów
         self.mapy = mapy or Mapy()
         self.rysuj_platforme = rysuj_platforme
         self.platformy = None  # ostatnio wczytana mapa, patrz akcja MAPA
@@ -462,6 +481,7 @@ class Menu:
     def _ekran_start(self):
         return "PATYCZAKI", [
             Wiersz("Graj", self._graj),
+            Wiersz("Liczba graczy", zmien=self._zmien_graczy, wartosc=str(self.liczba_graczy)),
             Wiersz("Ustaw platformy", lambda: EDYTUJ),
             Wiersz("Mapy", lambda: self.pokaz("mapy")),
             Wiersz("Ustawienia", lambda: self.pokaz("ustawienia")),
@@ -521,8 +541,27 @@ class Menu:
     def _powiedz(self, tekst):
         self.komunikat, self.czas_komunikatu = tekst, CZAS_KOMUNIKATU
 
+    def brakuje_padow(self):
+        """Numery graczy bez sterowania; pusta lista, gdy można grać."""
+        if self.liczba_padow is None:
+            return []
+        return brakujacy_gracze(self.liczba_graczy, self.liczba_padow)
+
+    def powiedz_o_braku(self):
+        self._powiedz(opis_braku(self.brakuje_padow()))
+
     def _graj(self):
+        if self.brakuje_padow():
+            self.powiedz_o_braku()
+            return None
         return GRAJ
+
+    def _zmien_graczy(self, kierunek):
+        ile = MAKS_GRACZY - MIN_GRACZY + 1
+        self.liczba_graczy = MIN_GRACZY + (self.liczba_graczy - MIN_GRACZY + kierunek) % ile
+        self.ustawienia.liczba_graczy = self.liczba_graczy
+        self.mecz = Mecz(self.liczba_graczy, self.ustawienia.do_ilu)
+        self.scena = Scena(self.kolory())
 
     def _wroc(self):
         if self.ekran == "start":
@@ -532,7 +571,7 @@ class Menu:
         elif self.ekran in ("mapa", "nazwa"):
             self.pokaz("mapy")
         else:
-            self.pokaz("start", {"mapy": 2, "ustawienia": 3}.get(self.ekran, 0))
+            self.pokaz("start", {"mapy": 3, "ustawienia": 4}.get(self.ekran, 0))
 
     def _nazwij(self):
         self.nazwa = self.mapy.wolna_nazwa()
@@ -771,8 +810,12 @@ class Menu:
         nazwa_mapy = self.wiersze[self.wybrany].mapa
         if nazwa_mapy:
             ekran.blit(self._podglad(nazwa_mapy), (970, 230))
-        if self.czas_komunikatu > 0:
-            napis(ekran, self.komunikat, 28, OSTRZEZENIE, center=(SZEROKOSC // 2, 582))
+        komunikat = self.komunikat if self.czas_komunikatu > 0 else ""
+        # O braku kontrolera mówimy od razu i przez cały czas, a nie dopiero po "Graj".
+        if not komunikat and self.ekran in ("start", "koniec") and self.brakuje_padow():
+            komunikat = opis_braku(self.brakuje_padow())
+        if komunikat:
+            napis(ekran, komunikat, 28, OSTRZEZENIE, center=(SZEROKOSC // 2, 582))
 
     def _rysuj_wiersz(self, ekran, wiersz, ramka, wybrany):
         rozmiar = int(min(46, ramka.h * 0.82))
@@ -823,7 +866,7 @@ class Menu:
 
 # --- Samodzielny pokaz -----------------------------------------------------
 
-def pokaz(liczba_graczy=2):
+def pokaz(liczba_graczy=None):
     """Menu bez gry: Graj losuje rundy do końca meczu, reszta działa naprawdę."""
     pygame.init()
     ekran = pygame.display.set_mode(
@@ -852,7 +895,7 @@ def pokaz(liczba_graczy=2):
             if akcja == GRAJ:
                 menu.nowy_mecz()
                 while menu.mecz.zwyciezca is None:
-                    menu.mecz.runda(random.choice((None, *range(liczba_graczy))))
+                    menu.mecz.runda(random.choice((None, *range(menu.liczba_graczy))))
                 menu.pokaz("koniec")
             elif akcja == EDYTUJ:
                 menu._powiedz("Tu gra otworzy ustawianie platform.")

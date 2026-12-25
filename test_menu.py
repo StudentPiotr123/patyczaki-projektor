@@ -228,7 +228,7 @@ class TestSterowania(Baza):
     def test_ekran_startowy(self):
         self.assertEqual(
             [w.tekst for w in self.menu.wiersze],
-            ["Graj", "Ustaw platformy", "Mapy", "Ustawienia", "Wyjście"],
+            ["Graj", "Liczba graczy", "Ustaw platformy", "Mapy", "Ustawienia", "Wyjście"],
         )
         self.assertEqual(self.wybierz("Ustaw platformy"), m.EDYTUJ)
         self.assertEqual(self.wybierz("Graj"), m.GRAJ)
@@ -245,14 +245,15 @@ class TestSterowania(Baza):
         self.assertEqual(self.menu.wybrany, 1)
         os_y(0)
         os_y(1)
-        self.menu.obsluz(pygame.Event(pygame.JOYHATMOTION, value=(0, -1)))
-        self.assertEqual(self.menu.wybrany, 3)
+        for _ in range(2):
+            self.menu.obsluz(pygame.Event(pygame.JOYHATMOTION, value=(0, -1)))
+        self.assertEqual(self.menu.wybrany, 4)
         self.menu.obsluz(pygame.Event(pygame.JOYBUTTONDOWN, button=0))
         self.assertEqual(self.menu.ekran, "ustawienia")
         self.menu.obsluz(pygame.Event(pygame.JOYHATMOTION, value=(1, 0)))
         self.assertEqual(self.menu.ustawienia.do_ilu, 4)
         self.menu.obsluz(pygame.Event(pygame.JOYBUTTONDOWN, button=1))
-        self.assertEqual((self.menu.ekran, self.menu.wybrany), ("start", 3))
+        self.assertEqual((self.menu.ekran, self.menu.wybrany), ("start", 4))
 
     def test_myszka(self):
         def kliknij(poz):
@@ -261,7 +262,7 @@ class TestSterowania(Baza):
 
         self.assertIsNone(kliknij((5, 5)))
         self.assertEqual(kliknij(self.menu._ramka(0).center), m.GRAJ)
-        kliknij(self.menu._ramka(3).center)
+        kliknij(self.menu._ramka(4).center)
         ramka = self.menu._ramka(0)
         kliknij((ramka.right - 20, ramka.centery))
         kliknij((ramka.right - 20, ramka.centery))
@@ -297,7 +298,7 @@ class TestSterowania(Baza):
             self.menu = self.nowe_menu(gracze)
             for i in range(700):
                 if i % 90 == 0:
-                    self.menu.mecz.wynik[gracze - 1] = self.menu.mecz.do_ilu
+                    self.menu.mecz.wynik[self.menu.liczba_graczy - 1] = self.menu.mecz.do_ilu
                     self.menu.pokaz("koniec")
                 if random.random() < 0.3:
                     poz = (random.randrange(330, 950), random.randrange(190, 560))
@@ -308,7 +309,7 @@ class TestSterowania(Baza):
                 self.tekst(random.choice("aż /"))
                 self.menu.krok()
                 self.assertIsNotNone(self.menu._ramka(self.menu.wybrany))
-                self.assertEqual(len(set(self.menu.kolory())), gracze)
+                self.assertEqual(len(set(self.menu.kolory())), self.menu.liczba_graczy)
                 if self.menu.ekran not in odwiedzone or i % 25 == 0:
                     odwiedzone.add(self.menu.ekran)
                     self.menu.rysuj(ekran, 0.5)

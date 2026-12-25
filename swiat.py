@@ -1,6 +1,7 @@
 """Zasady gry bez rysowania: mapa, ruch patyczaków i edytor platform."""
 
 import json
+import math
 
 import pygame
 
@@ -313,16 +314,75 @@ class Patyczak:
         )
 
 
+# Gdzie na platformie można stanąć na starcie przy 3-4 graczach (ułamki szerokości).
+MIEJSCA_NA_PLATFORMIE = (0.5, 0.1, 0.9, 0.3, 0.7)
+
+
+def _odstep_zawiniety(a, b):
+    """Odległość dwóch punktów na zawiniętej planszy."""
+    dx, dy = abs(a[0] - b[0]) % SZEROKOSC, abs(a[1] - b[1]) % WYSOKOSC
+    return math.hypot(min(dx, SZEROKOSC - dx), min(dy, WYSOKOSC - dy))
+
+
+def rozstaw(gracze, platformy):
+    """Ustawia graczy na starcie. Dwóch staje jak dawniej, więcej jak najdalej od siebie."""
+    for g in gracze:
+        g.wstaw(platformy)
+    if len(gracze) <= 2:
+        return
+    przeszkody = zawiniete(platformy)
+    miejsca = []
+    for p in platformy:
+        for ulamek in MIEJSCA_NA_PLATFORMIE:
+            miejsce = gracze[0].cialo.copy()
+            miejsce.midbottom = (p.left + ulamek * p.w, p.top)
+            if not zwykly(p):
+                zakres = zakres_y(p, miejsce.left, miejsce.right)
+                if zakres is None:
+                    continue
+                miejsce.bottom = zakres[0]
+            if EKRAN.contains(miejsce) and wolne(miejsce, przeszkody):
+                miejsca.append(miejsce)
+    if not miejsca:
+        for g in gracze:
+            g.cialo.midbottom = (SZEROKOSC * (g.numer + 1) / (len(gracze) + 1), 0)
+        return
+    # Pierwszy przy lewej krawędzi planszy, każdy następny tam, gdzie najdalej do reszty.
+    wybrane = [min(miejsca, key=lambda m: m.centerx)]
+    while len(wybrane) < len(gracze):
+        wybrane.append(max(miejsca, key=lambda m: min(
+            _odstep_zawiniety(m.center, w.center) for w in wybrane
+        )))
+    for g, miejsce in zip(gracze, wybrane):
+        g.cialo = miejsce.copy()
+
+
+def wynik_rundy(gracze):
+    """Zasada końca rundy: (czy koniec, numer zwycięzcy albo None przy remisie).
+
+    Każdy walczy z każdym; wygrywa ostatni żywy, remis, gdy ostatni padną razem.
+    """
+    zywi = [g for g in gracze if g.zycie > 0]
+    if len(zywi) > 1:
+        return False, None
+    return True, zywi[0].numer if zywi else None
+
+
 def rozstrzygnij_ciosy(gracze, platformy):
-    """Sprawdza wszystkie ciosy naraz, więc gracze mogą trafić się jednocześnie."""
+    """Sprawdza wszystkie ciosy naraz, więc gracze mogą trafić się jednocześnie.
+
+    Pokonani nie biją i nie da się ich trafić. Zwraca pary (bijący, trafiony).
+    """
     trafienia = []
     przeszkody = zawiniete(platformy)
     for napastnik in gracze:
         if not napastnik.chce_uderzyc:
             continue
         napastnik.chce_uderzyc = False
+        if napastnik.zycie <= 0:
+            continue
         for cel in gracze:
-            if cel is napastnik:
+            if cel is napastnik or cel.zycie <= 0:
                 continue
             piesc = napastnik.piesc()
             # Cios sięga też przez krawędź planszy.
@@ -333,10 +393,11 @@ def rozstrzygnij_ciosy(gracze, platformy):
                 # Przez przeszkodę nie da się uderzyć.
                 linia = (napastnik.cialo.center, cialo.center)
                 if not any(przecina(p, *linia) for p in przeszkody):
-                    trafienia.append((cel, napastnik.zwrot))
+                    trafienia.append((napastnik, cel, napastnik.zwrot))
                     break
-    for cel, kierunek in trafienia:
+    for _, cel, kierunek in trafienia:
         cel.oberwij(kierunek)
+    return [(napastnik.numer, cel.numer) for napastnik, cel, _ in trafienia]
 
 
 class Edytor:

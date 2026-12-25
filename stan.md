@@ -6,21 +6,23 @@ Każdy agent czyta ten plik przed pracą i aktualizuje go po pracy. Opisuje stan
 
 ## W skrócie
 
-Wersja 0.11.0 działa: menu, mecze do kilku wygranych rund, zapisywane mapy, platformy (prostokąty, skosy, elipsy) ustawiane myszką i dwa płynnie animowane patyczaki, które skaczą i walczą pięściami oraz bronią spadającą na planszę, z dźwiękami i muzyką.
+Wersja 0.12.0 działa: menu, mecze do kilku wygranych rund, zapisywane mapy, platformy (prostokąty, skosy, elipsy) ustawiane myszką i od dwóch do czterech płynnie animowanych patyczaków, które skaczą i walczą pięściami oraz bronią spadającą na planszę, z dźwiękami i muzyką.
 
 ## Uruchamianie
 
 - Gra: dwuklik w `graj.bat` albo `.\.venv\Scripts\python.exe gra.py`.
-- Testy: `.\.venv\Scripts\python.exe -m unittest` (165 testów gry, animacji, dźwięków, menu i broni, wszystkie przeszły 2026-12-25). Szybciej: każdy moduł `test_...` osobno i równolegle.
+- Testy: `.\.venv\Scripts\python.exe -m unittest` (180 testów gry, animacji, dźwięków, menu, broni i gry wieloosobowej, wszystkie przeszły 2026-12-25). Szybciej: każdy moduł `test_...` osobno i równolegle.
 - Samo menu do obejrzenia: `.\.venv\Scripts\python.exe menu.py`.
 
 ## Sterowanie
 
 - Gracz 1: A i D ruch, W skok, S kucanie, C cios. Gracz 2: strzałki (góra skok, dół kucanie), przecinek cios.
-- Kontrolery: lewa gałka lub krzyżak (w dół kucanie), przycisk 0 skok (zwykle A), 2 cios (X), 7 powrót do menu (Start). Pierwszy podłączony steruje graczem 1, drugi graczem 2.
+- Kontrolery: lewa gałka lub krzyżak (w dół kucanie), przycisk 0 skok (zwykle A), 2 cios (X), 7 powrót do menu (Start). Przy 2 graczach pierwszy podłączony steruje graczem 1, drugi graczem 2.
+- Gracze 3 i 4 grają tylko na kontrolerach. Przy 3-4 graczach kontrolery trafiają kolejno do gracza 3, 4 (jeśli gra), 1 i 2, więc 3 osoby wystarczy obsłużyć jednym padem i klawiaturą. Bez kontrolera dla gracza 3 lub 4 menu to pisze i mecz nie rusza; po odłączeniu w walce następna runda czeka na kontroler.
 - Kucanie: tylko na ziemi, wolny chód, pod niskim sufitem nie da się wstać. Cios stojącego nie trafia kucającego, cios z kucków trafia.
 - Menu: strzałki lub WSAD, Enter lub spacja, Esc wstecz; myszka; kontroler: krzyżak lub gałka, 0 wybiera, 1 cofa.
 - Mecz: wygrywa, kto pierwszy zdobędzie ustaloną liczbę rund (domyślnie 3, w ustawieniach 1 do 9). Remis nie daje punktu.
+- Liczba graczy (2-4, domyślnie 2): wiersz w menu głównym. Każdy walczy z każdym, rundę wygrywa ostatni żywy, remis, gdy ostatni padną razem. Zasada jest w jednym miejscu: `wynik_rundy` w `swiat.py` (propozycja menedżera projektu, można zmienić).
 - Walka: 10 ciosów wygrywa rundę, przez przeszkodę nie da się uderzyć, nowa runda po 3 s. Upadek nie odbiera życia.
 - Bronie: co 8-12 s z góry spada pistolet, włócznia lub miecz (na planszy leżą najwyżej dwie). Podnosi się przez wejście, używa przyciskiem ciosu; uzbrojony nie podnosi kolejnej. Trafienie zabiera tyle co 2 ciosy. Pistolet ma 6 strzałów, włócznia pęka po 8 trafieniach, miecz po 10; potem wracają pięści. Kucnięcie chroni przed atakiem stojącego. Nowa runda usuwa wszystkie bronie.
 - Krawędzie planszy są połączone: wyjście z boku, z dołu lub z góry przenosi na przeciwną stronę.
@@ -32,7 +34,7 @@ Wersja 0.11.0 działa: menu, mecze do kilku wygranych rund, zapisywane mapy, pla
 
 - `swiat.py`: zasady bez rysowania (ruch, zderzenia, walka, edytor, zapis mapy). Stałe na górze pliku regulują skok i prędkość.
 - `ksztalty.py`: elipsy i obrócone prostokąty. Zwykły prostokąt to `pygame.Rect`; inna figura to `Platforma` (Rect z `ksztalt` i `kat`), której rect NIE jest obwiednią, więc do zderzeń i rysowania służą funkcje z tego modułu.
-- `menu.py`: menu, `Mecz`, `Ustawienia`, `Mapy` i patyczaki w tle. Opis interfejsu jest na górze pliku. Gotowe na 2 do 4 graczy, gra używa 2 (`LICZBA_GRACZY` w `gra.py`).
+- `menu.py`: menu, `Mecz`, `Ustawienia`, `Mapy` i patyczaki w tle. Opis interfejsu jest na górze pliku. Liczba graczy to `menu.liczba_graczy`; gra tworzy tylu patyczaków (`stworz_graczy`), przydział padów to `kolejnosc_padow` w `gra.py`, a start `rozstaw` w `swiat.py`.
 - Kolory i nazwy graczy są w `menu.py` (`KOLORY`), a wybór w `ustawienia.json`. Nazwane mapy są w folderze `mapy/`. Oba poza gitem, obok `mapa.json`.
 - W testach `Gra(plik, od_razu=True)` pomija menu; ustawienia i mapy powstają obok podanego pliku, więc testy nie ruszają danych gracza.
 - `gra.py`: okno, sterowanie, rysowanie planszy i zatrzymanie przy trafieniu (stałe `STOP_...`).
@@ -46,7 +48,7 @@ Wersja 0.11.0 działa: menu, mecze do kilku wygranych rund, zapisywane mapy, pla
 - Muzyka gra w menu i w walce, w ustawianiu platform jest cisza.
 - Kolejny cios w ciągu 0,8 s to następny z serii; różnią się tylko wyglądem.
 - Plansza nie może się trząść, bo musi pasować do prawdziwych przedmiotów.
-- `test_gry.py`, `test_animacji.py`, `test_dzwiekow.py`, `test_menu.py`, `test_bronie.py`, `test_bronie_grafika.py`: testy. Test losowej walki pilnuje, żeby kończyny nie przeskakiwały.
+- `test_gry.py`, `test_animacji.py`, `test_dzwiekow.py`, `test_menu.py`, `test_bronie.py`, `test_bronie_grafika.py`, `test_graczy.py`: testy. Test losowej walki pilnuje, żeby kończyny nie przeskakiwały.
 - Folder `animacje/`: robocza kopia, z której powstały animacje; tylko na dysku, nie dodawać do gita.
 - `mapa.json`: mapa ustawiona na danym komputerze, poza gitem. Usunięcie pliku przywraca mapę domyślną.
 - Po skosie da się wejść do ok. 60 stopni; bardziej stromy działa jak ściana. Mapa z figurami nie wczyta się w wersji starszej niż 0.9.0.
@@ -77,4 +79,5 @@ Wersja 0.11.0 działa: menu, mecze do kilku wygranych rund, zapisywane mapy, pla
 - Sprawdzić na żywo ustawianie i chodzenie po skosach i elipsach (dotąd testy i scenariusz z wysyłanymi zdarzeniami).
 - Sprawdzić z prawdziwym kontrolerem menu i powrót do niego przyciskiem 7 (nie każdy pad ma tam Start).
 - Ocenić w prawdziwej walce wyważenie broni (liczby na górze `bronie.py`), jej wygląd i dźwięki.
+- Zagrać w 3-4 osoby na żywo (dotąd testy i automatyczna walka w oknie: ok. 115 klatek/s przy 4 graczach).
 - Dodać link do inspiracji w `CLAUDE.md`.
