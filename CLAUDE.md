@@ -1,10 +1,12 @@
 # Gra z patyczaków na projektorze
 
+Ten plik zawiera najważniejsze informacje o grze. Każdy agent czyta go i stosuje zawsze.
+
 ## Pomysł
 
 - Mapa gry jest wyświetlana za pomocą projektora.
 - Gracze sterują patyczakami za pomocą kontrolerów i walczą ze sobą.
-- **Haczyk:** gracze mogą wstawiać do gry przedmioty zależne od otoczenia, na którym wyświetlana jest mapa. Przykład: obraz wiszący na ścianie może stać się przeszkodą w grze.
+- **Haczyk:** gracze na ekranie aplikacji mogą dostosować wielkość platform i przeszkód za pomocą prostych kształtów, aby odzwierciedlały rzeczywiste obiekty, na przykład książki, półki, ekran czy kubek. Dzięki temu gracze mają wrażenie, że ich patyczaki skaczą po prawdziwych przedmiotach.
 
 ## Inspiracja
 
@@ -12,7 +14,13 @@ Link do dodania (autor pomysłu podeśle go później).
 
 ## Obecny etap
 
-Tylko konfiguracja: połączenie z GitHubem i folderem na pulpicie. Kodu gry jeszcze nie piszemy.
+Grywalna wersja 0.2.0: jedna plansza, platformy ustawiane myszką i dwa patyczaki, które skaczą i walczą. Szczegóły w `stan.md`.
+
+## Pliki projektu i zasady dla agentów
+
+- `CLAUDE.md`: najważniejsze, trwałe informacje o grze. Aktualizuj, gdy zmieniają się założenia.
+- `stan.md`: aktualny stan gry. Przeczytaj go przed rozpoczęciem pracy i zaktualizuj po jej zakończeniu, tak aby nowy agent mógł zacząć bez znajomości wcześniejszych rozmów.
+- `wersja.md`: chronologia aktualizacji kodu gry. Dodaj wpis po każdej zmianie kodu.
 
 ## Komunikacja
 

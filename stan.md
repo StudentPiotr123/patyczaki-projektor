@@ -1,0 +1,54 @@
+# Aktualny stan gry
+
+Każdy agent czyta ten plik przed pracą i aktualizuje go po pracy. Opisuje stan na teraz: nieaktualne informacje popraw lub usuń. Historia zmian kodu jest w `wersja.md`, a założenia gry w `CLAUDE.md`.
+
+**Ostatnia aktualizacja:** 2026-12-25
+
+## W skrócie
+
+Wersja 0.2.0 działa: jedna plansza, platformy ustawiane myszką i dwa patyczaki, które skaczą i walczą.
+
+## Uruchamianie
+
+- Gra: dwuklik w `graj.bat` albo `.\.venv\Scripts\python.exe gra.py`.
+- Testy: `.\.venv\Scripts\python.exe -m unittest` (25 testów, wszystkie przeszły 2026-12-25).
+
+## Sterowanie
+
+- Gracz 1: A i D ruch, W skok. Gracz 2: strzałki, skok strzałką w górę.
+- Kontrolery: lewa gałka lub krzyżak, skok przyciskiem 0 (zwykle A). Pierwszy podłączony steruje graczem 1, drugi graczem 2.
+- Cios: gracz 1 klawisz S, gracz 2 strzałka w dół, na kontrolerze przycisk 2 (zwykle X).
+- Walka: 10 ciosów wygrywa rundę, przez przeszkodę nie da się uderzyć, nowa runda po 3 s. Upadek z planszy nie odbiera życia.
+- Tab: ustawianie platform (wyjście z ustawiania zaczyna nową rundę). F11: pełny ekran. Esc: wyjście.
+- Ustawianie: środek przesuwa, krawędź lub róg zmienia rozmiar, przeciągnięcie w pustym miejscu rysuje nową platformę, prawy przycisk usuwa.
+
+## Budowa kodu
+
+- `swiat.py`: zasady bez rysowania (ruch, zderzenia, walka, edytor, zapis mapy). Stałe na górze pliku regulują skok i prędkość.
+- `gra.py`: okno, sterowanie, rysowanie.
+- `test_gry.py`: testy.
+- `mapa.json`: mapa ustawiona na danym komputerze, poza gitem. Usunięcie pliku przywraca mapę domyślną.
+- Platformy to na razie tylko prostokąty. Ruch liczy własny prosty kod, `pymunk` nie jest jeszcze używany.
+
+## Wykonane
+
+- Repozytorium połączone z GitHubem: `StudentPiotr123/patyczaki-projektor`, gałąź `main`.
+- Opisany pomysł na grę i poprawiony haczyk w `CLAUDE.md`.
+- Utworzone pliki `stan.md` i `wersja.md`.
+- Zainstalowany Python i biblioteki; test rysowania i fizyki przeszedł.
+
+## Środowisko (sprawdzone 2026-12-25)
+
+- Windows 10 Pro, 64-bit.
+- Python 3.14.11 w `%LOCALAPPDATA%\Programs\Python\Python314`.
+- Środowisko projektu: folder `.venv` (nie trafia do gita). Uruchamianie: `.\.venv\Scripts\python.exe plik.py`.
+- Biblioteki (`requirements.txt`): `pygame-ce` 2.5.8 (grafika, dźwięk, kontrolery), `pymunk` 7.4.0 (fizyka).
+- Odtworzenie na innym komputerze: `python -m venv .venv`, potem `.\.venv\Scripts\python.exe -m pip install -r requirements.txt`.
+- Dysk C: wolne ok. 14 GB.
+
+## Do zrobienia
+
+- Sprawdzić grę z prawdziwym kontrolerem i projektorem (jeszcze nie sprawdzone, także numer przycisku ciosu).
+- Zagrać w dwie osoby i dopasować siłę, zasięg i tempo ciosów (stałe na górze `swiat.py`).
+- Rozważyć inne kształty niż prostokąt, np. koło.
+- Dodać link do inspiracji w `CLAUDE.md`.
