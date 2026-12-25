@@ -64,15 +64,40 @@ class TestRuchu(unittest.TestCase):
             self.kroki(1, 0, [self.podloga, polka])
             self.assertGreaterEqual(self.g.cialo.top, polka.bottom)
 
-    def test_nie_wychodzi_poza_boki(self):
-        self.kroki(600, 1)
-        self.assertEqual(self.g.cialo.right, SZEROKOSC)
+    def test_wybicie_od_boku_przeszkody(self):
+        sciana = pygame.Rect(600, 200, 60, 250)
+        for bok, strona in [("right", -1), ("left", 1)]:
+            with self.subTest(bok=bok):
+                self.g.wstaw([self.podloga])
+                setattr(self.g.cialo, bok, sciana.left if strona == -1 else sciana.right)
+                self.g.cialo.y = 300
+                self.g.skocz()
+                self.kroki(1, 0, [self.podloga, sciana])
+                self.assertLess(self.g.vy, 0)
+                self.assertGreater(self.g.vx * strona, 0)
 
-    def test_wraca_po_upadku(self):
+    def test_przejscie_przez_boki(self):
+        for start, ruch in [(SZEROKOSC - 1, 1), (1, -1)]:
+            with self.subTest(ruch=ruch):
+                self.g.cialo.center = (start, 568)
+                self.kroki(1, ruch)
+                self.assertAlmostEqual(self.g.cialo.centerx, (start + ruch * 2.75) % SZEROKOSC, 1)
+                self.assertEqual(self.g.cialo.bottom, 600)
+
+    def test_spada_na_dol_i_wraca_z_gory(self):
         waska = pygame.Rect(600, 300, 60, 30)
-        self.g.cialo.topleft = (100, WYSOKOSC - 10)
-        self.kroki(60, 0, [waska])
-        self.assertEqual(self.g.cialo.midbottom, waska.midtop)
+        self.g.cialo.center = (100, WYSOKOSC - 1)
+        self.g.vy = 600
+        self.kroki(1, 0, [waska])
+        self.assertLess(self.g.cialo.centery, 10)
+        self.assertEqual(self.g.cialo.centerx, 100)
+        self.assertGreater(self.g.vy, 600)
+
+    def test_platforma_po_drugiej_stronie_zatrzymuje(self):
+        sciana = pygame.Rect(0, 500, 40, 100)
+        self.g.cialo.bottomright = (SZEROKOSC - 5, 600)
+        self.kroki(60, 1, [self.podloga, sciana])
+        self.assertEqual(self.g.cialo.right, SZEROKOSC)
 
     def test_pusta_mapa(self):
         for _ in range(600):
@@ -125,6 +150,13 @@ class TestWalki(unittest.TestCase):
         self.a.uderz()
         self.ciosy([self.podloga, sciana])
         self.assertEqual(self.b.zycie, 100)
+
+    def test_cios_przez_krawedz(self):
+        self.a.cialo.bottomright = (SZEROKOSC - 2, 600)
+        self.b.cialo.bottomleft = (5, 600)
+        self.a.uderz()
+        self.ciosy()
+        self.assertEqual(self.b.zycie, 90)
 
     def test_jednoczesne_ciosy(self):
         self.a.uderz()

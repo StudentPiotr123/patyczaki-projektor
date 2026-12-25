@@ -8,13 +8,17 @@ Ten plik zawiera najważniejsze informacje o grze. Każdy agent czyta go i stosu
 - Gracze sterują patyczakami za pomocą kontrolerów i walczą ze sobą.
 - **Haczyk:** gracze na ekranie aplikacji mogą dostosować wielkość platform i przeszkód za pomocą prostych kształtów, aby odzwierciedlały rzeczywiste obiekty, na przykład książki, półki, ekran czy kubek. Dzięki temu gracze mają wrażenie, że ich patyczaki skaczą po prawdziwych przedmiotach.
 
+## Zasady planszy
+
+- Krawędzie są połączone: kto przekroczy granicę mapy, pojawia się po przeciwnej stronie.
+
 ## Inspiracja
 
 Link do dodania (autor pomysłu podeśle go później).
 
 ## Obecny etap
 
-Grywalna wersja 0.2.0: jedna plansza, platformy ustawiane myszką i dwa patyczaki, które skaczą i walczą. Szczegóły w `stan.md`.
+Grywalna wersja 0.4.0: jedna plansza, platformy ustawiane myszką i dwa patyczaki, które skaczą i walczą. Szczegóły w `stan.md`.
 
 ## Pliki projektu i zasady dla agentów
 

@@ -14,6 +14,9 @@ PREDKOSC_SKOKU = 720  # daje skok na ok. 135 pikseli
 MAKS_SPADANIE = 1000
 ZAPAS_SKOKU = 0.1  # skok wciśnięty chwilę za wcześnie lub za późno też działa
 
+WYBICIE_OD_SCIANY = 520  # poziome odepchnięcie przy skoku od boku przeszkody
+ZASIEG_SCIANY = 3  # jak blisko boku trzeba być, żeby się od niego wybić
+
 MAKS_ZYCIE = 100
 OBRAZENIA = 10
 ZASIEG_CIOSU = 30  # jak daleko przed patyczaka sięga pięść
@@ -34,6 +37,19 @@ DOMYSLNA_MAPA = [
     (240, 290, 180, 30),
     (600, 550, 70, 70),
 ]
+
+
+# Plansza jest zawinięta: za każdą krawędzią zaczyna się jej przeciwna strona.
+PRZESUNIECIA = [
+    (dx, dy)
+    for dx in (-SZEROKOSC, 0, SZEROKOSC)
+    for dy in (-WYSOKOSC, 0, WYSOKOSC)
+]
+
+
+def zawiniete(platformy):
+    """Platformy wraz z kopiami za krawędziami, żeby zderzenia działały na styku."""
+    return [p.move(d) for d in PRZESUNIECIA for p in platformy]
 
 
 def domyslna_mapa():
@@ -82,11 +98,12 @@ class Patyczak:
         self.na_ziemi = False
         self.czas_od_ziemi = self.czas_od_skoku = 1.0
         wolne = []
+        przeszkody = zawiniete(platformy)
         for p in platformy:
             miejsce = self.cialo.copy()
             miejsce.midbottom = p.midtop
             miejsce.clamp_ip((0, -WYSOKOSC, SZEROKOSC, 2 * WYSOKOSC))
-            if miejsce.collidelist(platformy) == -1:
+            if miejsce.collidelist(przeszkody) == -1:
                 wolne.append(miejsce)
         if wolne:
             self.cialo = wolne[(self.numer + 1) % len(wolne)].copy()
@@ -95,6 +112,13 @@ class Patyczak:
 
     def skocz(self):
         self.czas_od_skoku = 0.0
+
+    def sciana(self, przeszkody):
+        """Po której stronie jest bok przeszkody: -1 z lewej, 1 z prawej, 0 brak."""
+        for strona in (-1, 1):
+            if self.cialo.move(strona * ZASIEG_SCIANY, 0).collidelist(przeszkody) != -1:
+                return strona
+        return 0
 
     def uderz(self):
         if self.od_ciosu >= PRZERWA_CIOSU:
@@ -124,9 +148,16 @@ class Patyczak:
         self.czas_od_ziemi += KROK
         self.czas_od_skoku += KROK
         self.od_ciosu += KROK
-        if self.czas_od_skoku < ZAPAS_SKOKU and self.czas_od_ziemi < ZAPAS_SKOKU:
-            self.vy = -PREDKOSC_SKOKU
-            self.czas_od_ziemi = self.czas_od_skoku = 1.0
+        przeszkody = zawiniete(platformy)
+        if self.czas_od_skoku < ZAPAS_SKOKU:
+            if self.czas_od_ziemi < ZAPAS_SKOKU:
+                self.vy = -PREDKOSC_SKOKU
+                self.czas_od_ziemi = self.czas_od_skoku = 1.0
+            elif strona := self.sciana(przeszkody):
+                self.vy = -PREDKOSC_SKOKU
+                self.odrzut = -strona * WYBICIE_OD_SCIANY
+                self.zwrot = -strona
+                self.czas_od_skoku = 1.0
 
         self.vx = ruch * PREDKOSC + self.odrzut
         hamowanie = HAMOWANIE_ODRZUTU * KROK
@@ -135,19 +166,18 @@ class Patyczak:
             self.zwrot = 1 if ruch > 0 else -1
         poprzedni_x = self.cialo.x
         self.cialo.x += self.vx * KROK
-        for p in platformy:
+        for p in przeszkody:
             if self.cialo.colliderect(p):
                 if self.vx > 0:
                     self.cialo.right = p.left
                 elif self.vx < 0:
                     self.cialo.left = p.right
-        self.cialo.x = max(0, min(self.cialo.x, SZEROKOSC - self.cialo.w))
         self.droga += abs(self.cialo.x - poprzedni_x)
 
         self.vy = min(self.vy + GRAWITACJA * KROK, MAKS_SPADANIE)
         self.cialo.y += self.vy * KROK
         self.na_ziemi = False
-        for p in platformy:
+        for p in przeszkody:
             if self.cialo.colliderect(p):
                 if self.vy > 0:
                     self.cialo.bottom = p.top
@@ -157,24 +187,35 @@ class Patyczak:
                     self.cialo.top = p.bottom
                 self.vy = 0.0
 
-        if self.cialo.top > WYSOKOSC:
-            self.wstaw(platformy)
+        # Gdy środek patyczaka minie krawędź, pojawia się po przeciwnej stronie.
+        self.cialo.center = (
+            self.cialo.centerx % SZEROKOSC,
+            self.cialo.centery % WYSOKOSC,
+        )
 
 
 def rozstrzygnij_ciosy(gracze, platformy):
     """Sprawdza wszystkie ciosy naraz, więc gracze mogą trafić się jednocześnie."""
     trafienia = []
+    przeszkody = zawiniete(platformy)
     for napastnik in gracze:
         if not napastnik.chce_uderzyc:
             continue
         napastnik.chce_uderzyc = False
         for cel in gracze:
-            if cel is napastnik or not napastnik.piesc().colliderect(cel.cialo):
+            if cel is napastnik:
                 continue
-            # Przez przeszkodę nie da się uderzyć.
-            linia = (napastnik.cialo.center, cel.cialo.center)
-            if not any(p.clipline(linia) for p in platformy):
-                trafienia.append((cel, napastnik.zwrot))
+            piesc = napastnik.piesc()
+            # Cios sięga też przez krawędź planszy.
+            for d in PRZESUNIECIA:
+                cialo = cel.cialo.move(d)
+                if not piesc.colliderect(cialo):
+                    continue
+                # Przez przeszkodę nie da się uderzyć.
+                linia = (napastnik.cialo.center, cialo.center)
+                if not any(p.clipline(linia) for p in przeszkody):
+                    trafienia.append((cel, napastnik.zwrot))
+                    break
     for cel, kierunek in trafienia:
         cel.oberwij(kierunek)
 

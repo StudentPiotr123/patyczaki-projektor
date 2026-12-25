@@ -6,8 +6,8 @@ from pathlib import Path
 import pygame
 
 from swiat import (
-    KROK, MAKS_ZYCIE, SZEROKOSC, WYSOKOSC, Edytor, Patyczak, rozstrzygnij_ciosy,
-    wczytaj_mape, zapisz_mape,
+    KROK, MAKS_ZYCIE, PRZESUNIECIA, SZEROKOSC, WYSOKOSC, Edytor, Patyczak,
+    rozstrzygnij_ciosy, wczytaj_mape, zapisz_mape,
 )
 
 PLIK_MAPY = Path(__file__).with_name("mapa.json")
@@ -153,7 +153,9 @@ class Gra:
                 pygame.draw.rect(self.ekran, KOLOR_PLATFORM, p, 3, 4)
         if not self.edycja:
             for gracz in self.gracze:
-                self.rysuj_patyczaka(gracz)
+                # Kopie za krawędziami: przy przejściu widać obie części postaci.
+                for przesuniecie in PRZESUNIECIA:
+                    self.rysuj_patyczaka(gracz, przesuniecie)
                 self.rysuj_zycie(gracz)
             if self.koniec:
                 self.rysuj_koniec()
@@ -188,8 +190,9 @@ class Gra:
                       p.midright, p.bottomleft, p.midbottom, p.bottomright):
             pygame.draw.circle(self.ekran, KOLOR_EDYTORA, punkt, 5)
 
-    def rysuj_patyczaka(self, g):
-        x, dol, gora = g.cialo.centerx, g.cialo.bottom, g.cialo.top
+    def rysuj_patyczaka(self, g, przesuniecie=(0, 0)):
+        cialo = g.cialo.move(przesuniecie)
+        x, dol, gora = cialo.centerx, cialo.bottom, cialo.top
         biodra, barki = (x, dol - 24), (x, gora + 24)
         if not g.na_ziemi:
             nogi, rece = (-11, 11), (-15, 15)

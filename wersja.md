@@ -9,6 +9,13 @@ Wzór wpisu:
 
 ---
 
+## 0.4.0 (2026-12-25)
+- Dodano wybicie od boków przeszkód: skok w powietrzu przy ściance wyrzuca patyczaka w górę i od niej.
+
+## 0.3.0 (2026-12-25)
+- Plansza jest zawinięta: wyjście za krawędź (boczną, dolną lub górną) przenosi patyczaka na przeciwną stronę bez utraty pędu.
+- Zderzenia i ciosy działają także przez krawędź.
+
 ## 0.2.0 (2026-12-25)
 - Dodano walkę: ciosy (S, strzałka w dół, przycisk 2 na kontrolerze), życie i odrzut trafionego.
 - Przez przeszkodę nie da się uderzyć.
