@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pygame
 
+from ksztalty import kat, obroc, wierzcholki, zwykly
 from swiat import (
     KROK, MAKS_ZYCIE, PRZESUNIECIA, SZEROKOSC, WYSOKOSC, Edytor, Patyczak,
     rozstrzygnij_ciosy, wczytaj_mape, zapisz_mape,
@@ -33,7 +34,7 @@ PODPOWIEDZ_GRY = (
 )
 PODPOWIEDZ_EDYTORA = (
     "USTAWIANIE    środek: przesuń    krawędź: zmień rozmiar    "
-    "puste miejsce: narysuj nową    prawy przycisk: usuń    Tab: graj"
+    "puste: nowa    prawy: usuń    kółko: obrót    K: kształt    Tab: graj"
 )
 
 
@@ -64,6 +65,7 @@ class Gra:
         self.platformy = wczytaj_mape(plik_mapy)
         self.edytor = Edytor(self.platformy)
         self.edycja = False
+        self.kursor = (0, 0)  # ostatnia pozycja myszy w edytorze
         self.dziala = True
         self.czas = 0.0
         self.pady = []  # kolejność podłączenia = numer gracza
@@ -93,6 +95,8 @@ class Gra:
                 self.dziala = False
             elif z.key == pygame.K_TAB:
                 self.przelacz_edycje()
+            elif z.key == pygame.K_k and self.edycja:
+                self.edytor.zmien_ksztalt(self.kursor)
             elif z.key == pygame.K_F11:
                 pygame.display.toggle_fullscreen()
             elif not self.edycja and not self.koniec:
@@ -114,7 +118,12 @@ class Gra:
                 elif z.button == PRZYCISK_CIOSU:
                     gracz.uderz()
         elif self.edycja:
-            if z.type == pygame.MOUSEBUTTONDOWN and z.button == 1:
+            self.kursor = getattr(z, "pos", self.kursor)
+            if z.type == pygame.MOUSEWHEEL:
+                self.edytor.obroc_platforme(self.kursor, -z.y)
+            elif z.type == pygame.MOUSEBUTTONDOWN and z.button == 2:
+                self.edytor.zmien_ksztalt(self.kursor)
+            elif z.type == pygame.MOUSEBUTTONDOWN and z.button == 1:
                 self.edytor.chwyc(z.pos)
             elif z.type == pygame.MOUSEBUTTONDOWN and z.button == 3:
                 self.edytor.usun(z.pos)
@@ -165,8 +174,14 @@ class Gra:
         for p in self.platformy:
             if self.edycja:
                 self.rysuj_platforme_w_edycji(p)
-            else:
+            elif zwykly(p):
                 pygame.draw.rect(self.ekran, KOLOR_PLATFORM, p, 3, 4)
+            else:
+                # Figura może wystawać za krawędź i wracać z drugiej strony.
+                for d in PRZESUNIECIA:
+                    pygame.draw.polygon(
+                        self.ekran, KOLOR_PLATFORM, wierzcholki(p.move(d)), 3
+                    )
         if not self.edycja:
             for gracz in self.gracze:
                 # Kopie za krawędziami: przy przejściu widać obie części postaci.
@@ -200,11 +215,15 @@ class Gra:
         self.ekran.blit(obraz, obraz.get_rect(center=(SZEROKOSC // 2, 120)))
 
     def rysuj_platforme_w_edycji(self, p):
-        pygame.draw.rect(self.ekran, (70, 55, 10), p)
-        pygame.draw.rect(self.ekran, KOLOR_EDYTORA, p, 2)
+        figura = wierzcholki(p)
+        pygame.draw.polygon(self.ekran, (70, 55, 10), figura)
+        pygame.draw.polygon(self.ekran, KOLOR_EDYTORA, figura, 2)
         for punkt in (p.topleft, p.midtop, p.topright, p.midleft,
                       p.midright, p.bottomleft, p.midbottom, p.bottomright):
-            pygame.draw.circle(self.ekran, KOLOR_EDYTORA, punkt, 5)
+            x, y = obroc(punkt[0] - p.centerx, punkt[1] - p.centery, kat(p))
+            pygame.draw.circle(
+                self.ekran, KOLOR_EDYTORA, (p.centerx + x, p.centery + y), 5
+            )
 
     def rysuj_patyczaka(self, g, przesuniecie=(0, 0)):
         cialo = g.cialo.move(przesuniecie)

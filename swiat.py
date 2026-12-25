@@ -4,6 +4,11 @@ import json
 
 import pygame
 
+from ksztalty import (
+    KSZTALTY, PROSTOKAT, kat, koliduje, obroc, przecina, rodzaj, utworz,
+    wolne, zakres_x, zakres_y, zwykly,
+)
+
 SZEROKOSC, WYSOKOSC = 1280, 720
 EKRAN = pygame.Rect(0, 0, SZEROKOSC, WYSOKOSC)
 KROK = 1 / 120  # stały krok fizyki w sekundach
@@ -29,6 +34,9 @@ PODBICIE = 260  # lekki podskok trafionego
 WZROST = 64
 WZROST_KUCANIA = 32  # tak nisko, że cios stojącego przechodzi nad głową
 PREDKOSC_KUCANIA = 130
+
+PROG = 6  # tyle pikseli patyczak wchodzi po skosie w jednym kroku (ok. 60 stopni)
+KROK_OBROTU = 15
 
 MIN_ROZMIAR = 20
 MARGINES = 10  # jak blisko krawędzi trzeba kliknąć, żeby zmienić rozmiar
@@ -64,17 +72,35 @@ def wczytaj_mape(plik):
     """Wczytuje mapę, a gdy pliku nie ma lub jest uszkodzony, daje domyślną."""
     try:
         dane = json.loads(plik.read_text(encoding="utf-8"))
-        platformy = [pygame.Rect(p) for p in dane]
+        platformy = [_z_zapisu(p) for p in dane]
     except (OSError, ValueError, TypeError):
         return domyslna_mapa()
-    return [
-        p for p in platformy
-        if p.w >= MIN_ROZMIAR and p.h >= MIN_ROZMIAR and EKRAN.contains(p)
-    ]
+    return [p for p in platformy if _poprawna(p)]
+
+
+def _z_zapisu(dane):
+    """[x, y, w, h] to prostokąt; inne kształty mają jeszcze nazwę i kąt."""
+    if not isinstance(dane, list) or len(dane) != 6:
+        return pygame.Rect(dane)
+    *rect, ksztalt, obrot = dane
+    if ksztalt not in KSZTALTY:
+        raise ValueError(f"nieznany kształt: {ksztalt}")
+    return utworz(pygame.Rect(rect), ksztalt, obrot)
+
+
+def _poprawna(p):
+    if not (MIN_ROZMIAR <= p.w <= SZEROKOSC and MIN_ROZMIAR <= p.h <= WYSOKOSC):
+        return False
+    # Po obrocie ramka może wystawać za ekran, wystarczy, że środek jest na nim.
+    return EKRAN.collidepoint(p.center) if kat(p) else EKRAN.contains(p)
 
 
 def zapisz_mape(plik, platformy):
-    plik.write_text(json.dumps([list(p) for p in platformy]), encoding="utf-8")
+    dane = [
+        list(p) if zwykly(p) else [*p, rodzaj(p), kat(p)]
+        for p in platformy
+    ]
+    plik.write_text(json.dumps(dane), encoding="utf-8")
 
 
 class Patyczak:
@@ -104,16 +130,21 @@ class Patyczak:
         self.cialo.h = WZROST
         self.na_ziemi = False
         self.czas_od_ziemi = self.czas_od_skoku = 1.0
-        wolne = []
+        miejsca = []
         przeszkody = zawiniete(platformy)
         for p in platformy:
             miejsce = self.cialo.copy()
             miejsce.midbottom = p.midtop
             miejsce.clamp_ip((0, -WYSOKOSC, SZEROKOSC, 2 * WYSOKOSC))
-            if miejsce.collidelist(przeszkody) == -1:
-                wolne.append(miejsce)
-        if wolne:
-            self.cialo = wolne[(self.numer + 1) % len(wolne)].copy()
+            if not zwykly(p):
+                zakres = zakres_y(p, miejsce.left, miejsce.right)
+                if zakres is None:
+                    continue
+                miejsce.bottom = zakres[0]
+            if wolne(miejsce, przeszkody):
+                miejsca.append(miejsce)
+        if miejsca:
+            self.cialo = miejsca[(self.numer + 1) % len(miejsca)].copy()
         else:
             self.cialo.midbottom = (SZEROKOSC * (self.numer + 1) / 3, 0)
 
@@ -123,8 +154,13 @@ class Patyczak:
     def sciana(self, przeszkody):
         """Po której stronie jest bok przeszkody: -1 z lewej, 1 z prawej, 0 brak."""
         for strona in (-1, 1):
-            if self.cialo.move(strona * ZASIEG_SCIANY, 0).collidelist(przeszkody) != -1:
-                return strona
+            obok = self.cialo.move(strona * ZASIEG_SCIANY, 0)
+            for p in przeszkody:
+                if not koliduje(obok, p):
+                    continue
+                # Łagodny skos, po którym da się wejść, nie jest ścianą.
+                if zwykly(p) or obok.bottom - zakres_y(p, obok.left, obok.right)[0] > PROG:
+                    return strona
         return 0
 
     def uderz(self):
@@ -152,7 +188,7 @@ class Patyczak:
         nowe = self.cialo.copy()
         nowe.h = WZROST_KUCANIA if chce else WZROST
         nowe.bottom = self.cialo.bottom
-        if chce or nowe.collidelist(przeszkody) == -1:
+        if chce or wolne(nowe, przeszkody):
             self.cialo = nowe
             self.kuca = chce
 
@@ -162,12 +198,43 @@ class Patyczak:
         self.vy = -PODBICIE
         self.na_ziemi = False
 
+    def _wejdz_na_skos(self, p, przeszkody):
+        """Przy chodzeniu pod górę podnosi patyczaka zamiast go zatrzymać."""
+        gora = zakres_y(p, self.cialo.left, self.cialo.right)[0]
+        if self.vy < 0 or self.cialo.bottom - gora > PROG:
+            return False
+        wyzej = self.cialo.copy()
+        wyzej.bottom = gora
+        if not wolne(wyzej, przeszkody):
+            return False
+        self.cialo = wyzej
+        return True
+
+    def _trzymaj_sie_skosu(self, przeszkody):
+        """Przy schodzeniu w dół patyczak nie odrywa się od skosu."""
+        nizej = self.cialo.move(0, PROG)
+        powierzchnie = [
+            zakres_y(p, nizej.left, nizej.right)[0]
+            for p in przeszkody
+            if not zwykly(p) and koliduje(nizej, p)
+        ]
+        if not powierzchnie or min(powierzchnie) < self.cialo.bottom - 0.01:
+            return
+        cel = self.cialo.copy()
+        cel.bottom = min(powierzchnie)
+        if wolne(cel, przeszkody):
+            self.cialo = cel
+            self.vy = 0.0
+            self.na_ziemi = True
+            self.czas_od_ziemi = 0.0
+
     def krok(self, ruch, platformy, kucanie=False):
         """Jeden krok fizyki; ruch to liczba od -1 (lewo) do 1 (prawo)."""
         self.czas_od_ziemi += KROK
         self.czas_od_skoku += KROK
         self.od_ciosu += KROK
         przeszkody = zawiniete(platformy)
+        przed_krokiem = self.cialo.copy()
         skacze = self.czas_od_skoku < ZAPAS_SKOKU
         # Kucać można tylko na ziemi; skok najpierw prostuje patyczaka.
         self.ustaw_kucanie(kucanie and self.na_ziemi and not skacze, przeszkody)
@@ -189,25 +256,52 @@ class Patyczak:
         poprzedni_x = self.cialo.x
         self.cialo.x += self.vx * KROK
         for p in przeszkody:
-            if self.cialo.colliderect(p):
-                if self.vx > 0:
-                    self.cialo.right = p.left
-                elif self.vx < 0:
-                    self.cialo.left = p.right
+            if not koliduje(self.cialo, p):
+                continue
+            if zwykly(p):
+                lewa, prawa = p.left, p.right
+            elif self._wejdz_na_skos(p, przeszkody):
+                continue
+            else:
+                lewa, prawa = zakres_x(p, self.cialo.top, self.cialo.bottom)
+            if self.vx > 0:
+                self.cialo.right = lewa
+            elif self.vx < 0:
+                self.cialo.left = prawa
         self.droga += abs(self.cialo.x - poprzedni_x)
 
         self.vy = min(self.vy + GRAWITACJA * KROK, MAKS_SPADANIE)
         self.cialo.y += self.vy * KROK
+        stal = self.na_ziemi
         self.na_ziemi = False
+        spada = self.vy > 0
         for p in przeszkody:
-            if self.cialo.colliderect(p):
-                if self.vy > 0:
-                    self.cialo.bottom = p.top
+            if koliduje(self.cialo, p):
+                if zwykly(p):
+                    gora, dol = p.top, p.bottom
+                    laduje = spada
+                else:
+                    gora, dol = zakres_y(p, self.cialo.left, self.cialo.right)
+                    # Uderzenie głową w spód figury nie może przenieść na jej wierzch.
+                    laduje = spada and self.cialo.bottom - gora <= dol - self.cialo.top
+                if laduje:
+                    self.cialo.bottom = gora
                     self.na_ziemi = True
                     self.czas_od_ziemi = 0.0
                 else:
-                    self.cialo.top = p.bottom
+                    self.cialo.top = dol
                 self.vy = 0.0
+        if stal and spada and not self.na_ziemi:
+            self._trzymaj_sie_skosu(przeszkody)
+
+        # W klinie między figurami patyczak zostaje tam, gdzie był.
+        skosy = [p for p in przeszkody if not zwykly(p)]
+        if skosy and not wolne(self.cialo, skosy) and wolne(przed_krokiem, przeszkody):
+            self.cialo = przed_krokiem
+            self.vx = self.vy = 0.0
+            self.na_ziemi = stal
+            if stal:
+                self.czas_od_ziemi = 0.0
 
         # Gdy środek patyczaka minie krawędź, pojawia się po przeciwnej stronie.
         self.cialo.center = (
@@ -235,7 +329,7 @@ def rozstrzygnij_ciosy(gracze, platformy):
                     continue
                 # Przez przeszkodę nie da się uderzyć.
                 linia = (napastnik.cialo.center, cialo.center)
-                if not any(p.clipline(linia) for p in przeszkody):
+                if not any(przecina(p, *linia) for p in przeszkody):
                     trafienia.append((cel, napastnik.zwrot))
                     break
     for cel, kierunek in trafienia:
@@ -243,7 +337,7 @@ def rozstrzygnij_ciosy(gracze, platformy):
 
 
 class Edytor:
-    """Przesuwanie, rozciąganie, dodawanie i usuwanie platform myszką."""
+    """Przesuwanie, rozciąganie, obracanie, dodawanie i usuwanie platform."""
 
     def __init__(self, platformy):
         self.platformy = platformy
@@ -252,11 +346,14 @@ class Edytor:
         self.start = None
         self.nowa = False
         self.oryginal = None
+        self.ksztalt = PROSTOKAT  # kształt nowo rysowanych platform
 
     def _znajdz(self, poz):
-        x, y = poz
         for p in reversed(self.platformy):
-            if not p.inflate(2 * MARGINES, 2 * MARGINES).collidepoint(poz):
+            # Pozycja myszy w układzie nieobróconej platformy.
+            x, y = obroc(poz[0] - p.centerx, poz[1] - p.centery, -kat(p))
+            x, y = (x + p.centerx, y + p.centery) if kat(p) else poz
+            if not p.inflate(2 * MARGINES, 2 * MARGINES).collidepoint(x, y):
                 continue
             mx, my = min(MARGINES, p.w // 4), min(MARGINES, p.h // 4)
             krawedzie = ""
@@ -276,7 +373,7 @@ class Edytor:
         self.wybrana, self.krawedzie = self._znajdz(poz)
         self.nowa = self.wybrana is None
         if self.nowa:
-            self.wybrana = pygame.Rect(poz, (0, 0))
+            self.wybrana = utworz(pygame.Rect(poz, (0, 0)), self.ksztalt)
             self.platformy.append(self.wybrana)
         self.oryginal = self.wybrana.copy()
 
@@ -291,7 +388,15 @@ class Edytor:
             p.update(min(x, self.start[0]), min(y, self.start[1]), abs(dx), abs(dy))
         elif not self.krawedzie:
             p.topleft = (o.x + dx, o.y + dy)
-            p.clamp_ip(EKRAN)
+            if kat(p):
+                p.center = (
+                    max(0, min(p.centerx, SZEROKOSC - 1)),
+                    max(0, min(p.centery, WYSOKOSC - 1)),
+                )
+            else:
+                p.clamp_ip(EKRAN)
+        elif kat(p):
+            self._rozciagnij_obrocona(dx, dy)
         else:
             lewa, prawa, gora, dol = o.left, o.right, o.top, o.bottom
             if "l" in self.krawedzie:
@@ -304,6 +409,25 @@ class Edytor:
                 dol = min(WYSOKOSC, max(dol + dy, gora + MIN_ROZMIAR))
             p.update(lewa, gora, prawa - lewa, dol - gora)
 
+    def _rozciagnij_obrocona(self, dx, dy):
+        """Rozciąga wzdłuż boków figury; przeciwległy bok zostaje na miejscu."""
+        p, o = self.wybrana, self.oryginal
+        dx, dy = obroc(dx, dy, -kat(p))
+        lewa, prawa, gora, dol = -o.w / 2, o.w / 2, -o.h / 2, o.h / 2
+        if "l" in self.krawedzie:
+            lewa = max(prawa - SZEROKOSC, min(lewa + dx, prawa - MIN_ROZMIAR))
+        if "p" in self.krawedzie:
+            prawa = min(lewa + SZEROKOSC, max(prawa + dx, lewa + MIN_ROZMIAR))
+        if "g" in self.krawedzie:
+            gora = max(dol - WYSOKOSC, min(gora + dy, dol - MIN_ROZMIAR))
+        if "d" in self.krawedzie:
+            dol = min(gora + WYSOKOSC, max(dol + dy, gora + MIN_ROZMIAR))
+        sx, sy = obroc((lewa + prawa) / 2, (gora + dol) / 2, kat(p))
+        w, h = round(prawa - lewa), round(dol - gora)
+        srodek_x = max(0, min(o.x + o.w / 2 + sx, SZEROKOSC - 1))
+        srodek_y = max(0, min(o.y + o.h / 2 + sy, WYSOKOSC - 1))
+        p.update(round(srodek_x - w / 2), round(srodek_y - h / 2), w, h)
+
     def pusc(self):
         p = self.wybrana
         if p is not None and (p.w < MIN_ROZMIAR or p.h < MIN_ROZMIAR):
@@ -315,6 +439,28 @@ class Edytor:
         p, _ = self._znajdz(poz)
         if p is not None:
             self._usun_platforme(p)
+
+    def obroc_platforme(self, poz, kroki):
+        """Obraca platformę pod kursorem o wielokrotność KROK_OBROTU."""
+        self.pusc()
+        p, _ = self._znajdz(poz)
+        if p is not None:
+            self._podmien(p, rodzaj(p), kat(p) + kroki * KROK_OBROTU)
+
+    def zmien_ksztalt(self, poz):
+        """Zmienia kształt platformy pod kursorem, a w pustym miejscu: nowych."""
+        self.pusc()
+        p, _ = self._znajdz(poz)
+        obecny = self.ksztalt if p is None else rodzaj(p)
+        self.ksztalt = KSZTALTY[(KSZTALTY.index(obecny) + 1) % len(KSZTALTY)]
+        if p is not None:
+            self._podmien(p, self.ksztalt, kat(p))
+
+    def _podmien(self, stara, ksztalt, obrot):
+        nowa = utworz(pygame.Rect(stara.x, stara.y, stara.w, stara.h), ksztalt, obrot)
+        if not kat(nowa):
+            nowa.clamp_ip(EKRAN)
+        self.platformy[:] = [nowa if p is stara else p for p in self.platformy]
 
     def _usun_platforme(self, platforma):
         # Porównanie "is", bo dwie platformy mogą mieć identyczne wymiary.

@@ -10,6 +10,7 @@ os.environ["SDL_AUDIODRIVER"] = "dummy"
 
 import pygame
 
+from ksztalty import ELIPSA, Platforma, przecina, zakres_y
 from gra import Gra, ruch_pada
 from swiat import (
     SZEROKOSC, WYSOKOSC, Edytor, Patyczak, domyslna_mapa, rozstrzygnij_ciosy,
@@ -234,6 +235,152 @@ class TestEdytora(unittest.TestCase):
         self.e.platformy.append(self.p.copy())
         self.e.usun((200, 150))
         self.assertEqual(self.e.platformy, [self.p])
+
+
+class TestKsztaltow(unittest.TestCase):
+    def setUp(self):
+        self.podloga = pygame.Rect(0, 600, SZEROKOSC, 40)
+        self.g = Patyczak(0, "red")
+
+    def postaw(self, x, platformy, dol=600):
+        self.g.cialo.midbottom = (x, dol)
+        for _ in range(5):
+            self.g.krok(0, platformy)
+
+    def powierzchnia(self, figura):
+        return zakres_y(figura, self.g.cialo.left, self.g.cialo.right)[0]
+
+    def test_ladowanie_na_elipsie_i_skosie(self):
+        for figura in (Platforma((500, 400, 200, 100), ELIPSA),
+                       Platforma((450, 400, 300, 30), kat=20)):
+            with self.subTest(ksztalt=figura.ksztalt):
+                self.g.cialo.midbottom = (600, 200)
+                self.g.vy = 0
+                for _ in range(120):
+                    self.g.krok(0, [figura])
+                self.assertTrue(self.g.na_ziemi)
+                self.assertAlmostEqual(self.g.cialo.bottom, self.powierzchnia(figura), 2)
+
+    def test_chodzenie_po_skosie_w_obie_strony(self):
+        skos = Platforma((300, 385, 600, 30), kat=25)
+        self.postaw(400, [skos], 200)
+        for _ in range(60):
+            self.g.krok(0, [skos])
+        for ruch in (1, -1):
+            with self.subTest(ruch=ruch):
+                start = self.g.cialo.center
+                for _ in range(60):
+                    self.g.krok(ruch, [skos])
+                    self.assertTrue(self.g.na_ziemi)
+                self.assertAlmostEqual(abs(self.g.cialo.centerx - start[0]), 165, delta=1)
+                self.assertGreater((self.g.cialo.centery - start[1]) * ruch, 60)
+
+    def test_skok_ze_skosu(self):
+        skos = Platforma((300, 385, 600, 30), kat=25)
+        self.postaw(500, [skos], 300)
+        for _ in range(60):
+            self.g.krok(0, [skos])
+        self.g.skocz()
+        self.g.krok(0, [skos])
+        self.assertLess(self.g.vy, 0)
+
+    def test_bok_elipsy_i_stromej_deski_zatrzymuje(self):
+        for figura in (Platforma((700, 450, 150, 150), ELIPSA),
+                       Platforma((650, 530, 200, 30), kat=80)):
+            with self.subTest(ksztalt=figura.ksztalt):
+                self.postaw(500, [self.podloga, figura])
+                for _ in range(240):
+                    self.g.krok(1, [self.podloga, figura])
+                self.assertLess(self.g.cialo.centerx, figura.centerx)
+                self.assertEqual(self.g.cialo.bottom, 600)
+
+    def test_wybicie_od_boku_elipsy_ale_nie_od_lagodnego_skosu(self):
+        kubek = Platforma((600, 200, 100, 300), ELIPSA)
+        self.g.cialo.midright = (kubek.left - 1, kubek.centery)
+        self.assertEqual(self.g.sciana([kubek]), 1)
+        skos = Platforma((300, 385, 600, 30), kat=20)
+        self.g.cialo.midbottom = (600, 0)
+        self.g.cialo.bottom = zakres_y(skos, 586, 614)[0] - 0.5
+        self.assertEqual(self.g.sciana([skos]), 0)
+
+    def test_pod_skosem_nie_wstaje(self):
+        daszek = Platforma((400, 540, 200, 24), kat=10)
+        self.g.cialo.midbottom = (500, 600)
+        self.g.ustaw_kucanie(True, [])
+        self.g.ustaw_kucanie(False, [self.podloga, daszek])
+        self.assertTrue(self.g.kuca)
+
+    def test_zaslanianie_ciosu(self):
+        a, b = Patyczak(0, "red"), Patyczak(1, "blue")
+        a.cialo.bottomleft, b.cialo.bottomleft = (400, 600), (450, 600)
+        kula = Platforma((429, 550, 20, 40), ELIPSA)
+        a.uderz()
+        rozstrzygnij_ciosy([a, b], [kula])
+        self.assertEqual(b.zycie, 100)
+        self.assertFalse(przecina(kula, (400, 500), (500, 500)))
+
+    def test_glowa_o_spod_nie_przenosi_na_wierzch(self):
+        deska = Platforma((150, 520, 320, 30), kat=155)
+        kula = Platforma((300, 280, 180, 100), ELIPSA, 30)
+        self.g.cialo.topleft = (415, 392.4)
+        self.g.na_ziemi = True
+        for _ in range(60):
+            przed = self.g.cialo.centery
+            self.g.krok(1, [deska, kula])
+            self.assertLess(abs(self.g.cialo.centery - przed), 20)
+
+    def test_skos_przez_krawedz_planszy(self):
+        deska = Platforma((SZEROKOSC - 100, 500, 200, 30), kat=10)
+        self.g.cialo.midbottom = (30, 300)
+        for _ in range(120):
+            self.g.krok(0, [deska])
+        self.assertTrue(self.g.na_ziemi)
+
+    def test_zapis_i_wczytanie(self):
+        with tempfile.TemporaryDirectory() as folder:
+            plik = Path(folder) / "mapa.json"
+            mapa = [pygame.Rect(1, 2, 30, 40),
+                    Platforma((100, 100, 80, 40), ELIPSA, 30),
+                    Platforma((-100, 300, 300, 30), kat=90)]
+            zapisz_mape(plik, mapa)
+            wczytana = wczytaj_mape(plik)
+            self.assertEqual(wczytana, mapa)
+            self.assertEqual([getattr(p, "kat", 0) for p in wczytana], [0, 30, 90])
+            self.assertIs(type(wczytana[0]), pygame.Rect)
+            plik.write_text('[[1, 2, 30, 40, "gwiazda", 0]]')
+            self.assertEqual(wczytaj_mape(plik), domyslna_mapa())
+
+    def test_edytor_ksztalt_obrot_i_rozmiar(self):
+        e = Edytor([pygame.Rect(400, 300, 200, 40)])
+        e.zmien_ksztalt((500, 320))
+        self.assertEqual(e.platformy[0].ksztalt, ELIPSA)
+        e.zmien_ksztalt((500, 320))
+        self.assertIs(type(e.platformy[0]), pygame.Rect)
+        e.obroc_platforme((500, 320), 6)
+        self.assertEqual(e.platformy[0].kat, 90)
+        # Po obrocie o 90 stopni prawy koniec deski jest na dole.
+        e.chwyc((500, 418))
+        e.przeciagnij((500, 468))
+        e.pusc()
+        p = e.platformy[0]
+        self.assertEqual((p.w, p.h, p.center), (250, 40, (500, 345)))
+
+    def test_edytor_przez_zdarzenia(self):
+        with tempfile.TemporaryDirectory() as folder:
+            gra = Gra(Path(folder) / "mapa.json")
+
+            def zdarzenie(typ, **dane):
+                gra.obsluz(pygame.Event(typ, dane))
+
+            zdarzenie(pygame.KEYDOWN, key=pygame.K_TAB)
+            zdarzenie(pygame.MOUSEMOTION, pos=(300, 515))
+            zdarzenie(pygame.KEYDOWN, key=pygame.K_k)
+            zdarzenie(pygame.MOUSEWHEEL, y=-1)
+            gra.rysuj()
+            p = gra.platformy[1]
+            self.assertEqual((p.ksztalt, p.kat), (ELIPSA, 15))
+            zdarzenie(pygame.KEYDOWN, key=pygame.K_TAB)
+            gra.rysuj()
 
 
 class TestCalejGry(unittest.TestCase):
