@@ -92,6 +92,8 @@ class TestPadow(Baza):
         self.przycisk(gra, 11)
         self.assertEqual((gra.menu.liczba_graczy, gra.menu.wybrany), (2, 0))
         self.przycisk(gra, 0)
+        self.assertEqual(gra.menu.ekran, "sterowanie")
+        self.przycisk(gra, 0)
         self.assertFalse(gra.w_menu)
         for nr, ruch, kuca in ((13, -1, False), (14, 1, False), (12, 0, True), (11, 0, False)):
             pad.wcisniete = {nr}
@@ -134,16 +136,16 @@ class TestPadow(Baza):
         self.assertIs(gra.pad_gracza(1), b)
 
     def test_brak_pada_wskazuje_wlasciwego_gracza(self):
-        a, b, c = Pad(0), Pad(1), Pad(2)
-        gra = self.gra(4, [a, b, c])
+        gra = self.gra(4, [Pad(0), Pad(1), Pad(2), Pad(3)])
         gra.zacznij_mecz()
-        self.odlacz(gra, 0)
-        self.assertEqual(gra.bez_pada(), [3])
-        self.assertIs(gra.pad_gracza(3), b)
+        for numer in (0, 1, 2):
+            self.odlacz(gra, numer)
+        # Dwa zestawy klawiszy ratują graczy 1 i 2, trzeciemu nie ma czego dać.
+        self.assertEqual(gra.bez_sterowania(), [3])
         gra.rysuj()
-        # Następna runda: pad gracza 1, który ma klawiaturę, ratuje mecz.
         gra.nowa_runda()
-        self.assertEqual(gra.bez_pada(), [])
+        self.assertEqual(gra.bez_sterowania(), [3])
+        self.assertEqual(gra.pad_gracza(3).numer, 3)  # nikt nie zmienił postaci
 
     def test_pad_odlaczony_zanim_sie_otworzyl(self):
         gra = self.gra()

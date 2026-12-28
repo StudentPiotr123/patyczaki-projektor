@@ -2,10 +2,11 @@
 
 Podłączenie do gry:
     menu = Menu(dzwieki=dzwieki)     # liczba graczy z ustawień; można ją też podać
-    menu.liczba_padow = n            # gdy gra liczy kontrolery; bez nich nie ruszy 3-4
+    menu.liczba_padow = n            # gdy gra liczy kontrolery; zasady w sterowanie.py
     menu.nowy_mecz()                 # na początku każdego meczu, także po GRAJ
     akcja = menu.obsluz(zdarzenie)   # None albo jedna z wartości:
-        GRAJ     zacznij mecz (także rewanż); wynik jest w menu.mecz, kolory w menu.kolory()
+        GRAJ     zacznij mecz: po ekranie sterowania albo od razu przy rewanżu;
+                 wynik jest w menu.mecz, kolory w menu.kolory()
         EDYTUJ   otwórz ustawianie platform; potem menu.pokaz("start")
         MAPA     wczytano mapę: podmień platformy gry na menu.platformy
                  (platformy[:] = menu.platformy), plik mapa.json jest już zmieniony
@@ -33,6 +34,9 @@ from typing import Callable
 import pygame
 
 from animacje import Animator, Efekty, Malarz
+from sterowanie import (
+    OPISY_ZESTAWOW, ZESTAWY, brakuje_kontrolerow, klawiatura, opis_braku_przed_meczem,
+)
 from swiat import (
     KROK, MAKS_ZYCIE, SZEROKOSC, WYSOKOSC, Patyczak, domyslna_mapa,
     rozstrzygnij_ciosy, wczytaj_mape, zapisz_mape, zawiniete,
@@ -48,11 +52,12 @@ PLIK_USTAWIEN = TU / "ustawienia.json"
 TLO = (0, 0, 0)  # czarny, bo projektor nie świeci wtedy na ścianę
 JASNY, SZARY, OSTRZEZENIE = (240, 240, 240), (135, 135, 135), (255, 200, 40)
 MIN_GRACZY, MAKS_GRACZY = 2, 4
-GRACZE_Z_KLAWIATURA = 2  # pozostali muszą mieć kontroler
+
 MAKS_RUND = 9
 MAKS_NAZWA = 24
 WIDOCZNE_WIERSZE = 8
 CZAS_KOMUNIKATU = 4
+CZAS_PODSWIETLENIA = 1.5  # jak długo świeci gracz, którego kontroler się odezwał
 
 # Jasne na czerni i odległe od siebie, także przy daltonizmie; pierwsze dwa jak w grze.
 KOLORY = {
@@ -117,15 +122,6 @@ def rysuj_wynik(ekran, mecz, kolory, srodek=(SZEROKOSC // 2, 28), rozmiar=52):
     napis(ekran, f"do {mecz.do_ilu}", max(22, rozmiar // 3), SZARY,
           midtop=(srodek[0], srodek[1] + rozmiar * 0.4))
 
-
-def brakujacy_gracze(liczba_graczy, liczba_padow):
-    """Numery (od 1) graczy, którymi nie ma czym sterować."""
-    return list(range(GRACZE_Z_KLAWIATURA + 1, liczba_graczy + 1))[liczba_padow:]
-
-
-def opis_braku(brakuje):
-    kto = " i ".join(map(str, brakuje))
-    return f"Brak kontrolera dla gracza {kto}. Podłącz go albo zmień liczbę graczy w menu."
 
 
 # --- Ustawienia ------------------------------------------------------------
@@ -411,7 +407,7 @@ def zarys_platformy(ekran, p):
 
 
 class Menu:
-    """Ekrany: start, mapy, mapa, nazwa, pytanie, ustawienia i koniec."""
+    """Ekrany: start, sterowanie, mapy, mapa, nazwa, pytanie, ustawienia i koniec."""
 
     def __init__(self, dzwieki=None, liczba_graczy=None, ustawienia=None, mapy=None,
                  rysuj_platforme=zarys_platformy):
@@ -423,6 +419,7 @@ class Menu:
             raise ValueError(f"Liczba graczy musi być od {MIN_GRACZY} do {MAKS_GRACZY}.")
         self.liczba_graczy = liczba_graczy
         self.liczba_padow = None  # None: nikt nie liczy kontrolerów
+        self.podswietlenia = {}  # numer gracza -> ile sekund jeszcze świeci
         self.mapy = mapy or Mapy()
         self.rysuj_platforme = rysuj_platforme
         self.platformy = None  # ostatnio wczytana mapa, patrz akcja MAPA
@@ -450,7 +447,8 @@ class Menu:
         self.wybrany = wybrany
         self.przewiniecie = 0
         self._osie.clear()
-        if ekran in ("start", "ustawienia", "koniec"):
+        self.podswietlenia.clear()
+        if ekran in ("start", "sterowanie", "ustawienia", "koniec"):
             self.czas_komunikatu = 0.0  # wiadomości o mapach zostają przy mapach
         self._odswiez()
         if ekran == "koniec" or poprzedni == "koniec":
@@ -486,6 +484,12 @@ class Menu:
             Wiersz("Mapy", lambda: self.pokaz("mapy")),
             Wiersz("Ustawienia", lambda: self.pokaz("ustawienia")),
             Wiersz("Wyjście", lambda: WYJSCIE),
+        ]
+
+    def _ekran_sterowanie(self):
+        # Wiersze są tylko dla myszki; klawisze i przyciski obsługuje _na_sterowaniu.
+        return "Kto czym gra", [
+            Wiersz("Walcz!", self._walcz), Wiersz("Wróć", self._wroc),
         ]
 
     def _ekran_mapy(self):
@@ -533,7 +537,7 @@ class Menu:
         numer = self.mecz.zwyciezca
         tytul = "Koniec meczu" if numer is None else f"Mecz wygrywa {self.nazwy_graczy()[numer]}!"
         return tytul, [
-            Wiersz("Rewanż", self._graj), Wiersz("Menu główne", lambda: self.pokaz("start")),
+            Wiersz("Rewanż", self._walcz), Wiersz("Menu główne", lambda: self.pokaz("start")),
         ]
 
     # Co robią wiersze.
@@ -542,19 +546,44 @@ class Menu:
         self.komunikat, self.czas_komunikatu = tekst, CZAS_KOMUNIKATU
 
     def brakuje_padow(self):
-        """Numery graczy bez sterowania; pusta lista, gdy można grać."""
+        """Ilu kontrolerów brakuje do rozpoczęcia meczu; 0, gdy można grać."""
         if self.liczba_padow is None:
-            return []
-        return brakujacy_gracze(self.liczba_graczy, self.liczba_padow)
+            return 0
+        return brakuje_kontrolerow(self.liczba_graczy, self.liczba_padow)
 
     def powiedz_o_braku(self):
-        self._powiedz(opis_braku(self.brakuje_padow()))
+        self._powiedz(opis_braku_przed_meczem(self.brakuje_padow()))
 
     def _graj(self):
         if self.brakuje_padow():
             self.powiedz_o_braku()
+        else:
+            self.pokaz("sterowanie")
+
+    def _walcz(self):
+        if self.brakuje_padow():
+            self.powiedz_o_braku()
             return None
         return GRAJ
+
+    def sterowanie(self):
+        """Dla każdego gracza: (czym gra, jak) do pokazania przed walką."""
+        z_padem = set(range(min(self.liczba_padow or 0, self.liczba_graczy)))
+        klawisze = klawiatura(self.liczba_graczy, z_padem)
+        opisy = []
+        for gracz in range(self.liczba_graczy):
+            if gracz in z_padem:
+                opisy.append((f"Kontroler {gracz + 1}", "gałka, A skok, X cios"))
+            elif gracz in klawisze:
+                opisy.append((ZESTAWY[klawisze[gracz]], OPISY_ZESTAWOW[klawisze[gracz]]))
+            else:
+                opisy.append(("brak", "podłącz kontroler"))
+        return opisy
+
+    def podswietl(self, gracz):
+        """Odezwał się kontroler tego gracza."""
+        if self.ekran == "sterowanie" and gracz < self.liczba_graczy:
+            self.podswietlenia[gracz] = CZAS_PODSWIETLENIA
 
     def _zmien_graczy(self, kierunek):
         ile = MAKS_GRACZY - MIN_GRACZY + 1
@@ -653,6 +682,8 @@ class Menu:
         """Przyjmuje zdarzenie pygame; zwraca akcję dla gry albo None."""
         if z.type == pygame.QUIT:
             return WYJSCIE
+        if self.ekran == "sterowanie":
+            return self._na_sterowaniu(z)
         if z.type == pygame.TEXTINPUT and self.ekran == "nazwa":
             self._wpisz(z.text)
         elif z.type == pygame.KEYDOWN:
@@ -673,6 +704,31 @@ class Menu:
                 self._klik()
         elif z.type == pygame.MOUSEWHEEL:
             self._przesun(0, -max(-1, min(z.y, 1)))
+        elif z.type == pygame.MOUSEBUTTONDOWN and z.button == 1:
+            return self._klik_myszka(z.pos)
+        return None
+
+    def _na_sterowaniu(self, z):
+        """Tylko A, Start (gra zamienia go na A) i Enter zaczynają, B i Esc cofają.
+
+        Reszta przycisków, gałka i krzyżak służą do sprawdzania, którym się jest.
+        """
+        if z.type == pygame.KEYDOWN:
+            if z.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                return self._walcz()
+            if z.key == pygame.K_ESCAPE:
+                self._cofnij()
+            elif z.key == pygame.K_m:
+                self.przelacz_wyciszenie()
+        elif z.type == pygame.JOYBUTTONDOWN:
+            if z.button == 0:
+                return self._walcz()
+            if z.button == 1:
+                self._cofnij()
+        elif z.type == pygame.MOUSEMOTION:
+            numer = self._pod_myszka(z.pos)
+            if numer is not None:
+                self.wybrany = numer
         elif z.type == pygame.MOUSEBUTTONDOWN and z.button == 1:
             return self._klik_myszka(z.pos)
         return None
@@ -758,8 +814,8 @@ class Menu:
         widoczne = min(len(self.wiersze), WIDOCZNE_WIERSZE)
         if not 0 <= miejsce < widoczne:
             return None
-        wysokosc = min(62, 368 // widoczne)
-        gora = 290 if self.ekran in ("nazwa", "koniec") else 190
+        wysokosc = 46 if self.ekran == "sterowanie" else min(62, 368 // widoczne)
+        gora = {"nazwa": 290, "koniec": 290, "sterowanie": 438}.get(self.ekran, 190)
         ramka = pygame.Rect(0, gora + miejsce * wysokosc, 620, wysokosc)
         ramka.centerx = SZEROKOSC // 2
         return ramka
@@ -786,6 +842,9 @@ class Menu:
     def krok(self):
         """Jeden krok animacji tła, co KROK sekund."""
         self.czas_komunikatu = max(0.0, self.czas_komunikatu - KROK)
+        self.podswietlenia = {
+            g: czas - KROK for g, czas in self.podswietlenia.items() if czas > KROK
+        }
         self.scena.krok()
 
     def rysuj(self, ekran, alfa=1.0):
@@ -802,6 +861,8 @@ class Menu:
             rysuj_wynik(ekran, self.mecz, self.kolory(), (SZEROKOSC // 2, 205), 90)
         if self.ekran == "nazwa":
             napis(ekran, self.nazwa + "_", 56, OSTRZEZENIE, center=(SZEROKOSC // 2, 215))
+        if self.ekran == "sterowanie":
+            self._rysuj_sterowanie(ekran)
         for i, wiersz in enumerate(self.wiersze):
             ramka = self._ramka(i)
             if ramka:
@@ -812,10 +873,38 @@ class Menu:
             ekran.blit(self._podglad(nazwa_mapy), (970, 230))
         komunikat = self.komunikat if self.czas_komunikatu > 0 else ""
         # O braku kontrolera mówimy od razu i przez cały czas, a nie dopiero po "Graj".
-        if not komunikat and self.ekran in ("start", "koniec") and self.brakuje_padow():
-            komunikat = opis_braku(self.brakuje_padow())
+        ekrany_meczu = ("start", "sterowanie", "koniec")
+        if not komunikat and self.ekran in ekrany_meczu and self.brakuje_padow():
+            komunikat = opis_braku_przed_meczem(self.brakuje_padow())
         if komunikat:
             napis(ekran, komunikat, 28, OSTRZEZENIE, center=(SZEROKOSC // 2, 582))
+
+    def karta(self, gracz):
+        """Miejsce karty gracza na ekranie sterowania."""
+        szerokosc, odstep = 270, 20
+        lewa = (SZEROKOSC - self.liczba_graczy * (szerokosc + odstep) + odstep) // 2
+        return pygame.Rect(lewa + gracz * (szerokosc + odstep), 185, szerokosc, 215)
+
+    def _rysuj_sterowanie(self, ekran):
+        for i, ((czym, jak), kolor, nazwa) in enumerate(
+                zip(self.sterowanie(), self.kolory(), self.nazwy_graczy())):
+            karta = self.karta(i)
+            swieci = i in self.podswietlenia
+            if swieci:  # cała karta w kolorze gracza, z czarnymi napisami
+                pygame.draw.rect(ekran, kolor, karta, 0, 14)
+            else:
+                pygame.draw.rect(ekran, kolor, karta, 4, 14)
+            glowny = TLO if swieci else kolor
+            x = karta.centerx
+            napis(ekran, f"Gracz {i + 1}", 48, glowny, center=(x, karta.top + 36))
+            napis(ekran, nazwa, 28, glowny, center=(x, karta.top + 68))
+            napis(ekran, czym, 52, TLO if swieci else JASNY if czym != "brak" else OSTRZEZENIE,
+                  center=(x, karta.top + 128))
+            napis(ekran, jak, 24, TLO if swieci else SZARY, center=(x, karta.top + 180))
+        napis(ekran, "A / Start / Enter: walka      B / Esc: wróć", 28, JASNY,
+              center=(SZEROKOSC // 2, 552))
+        napis(ekran, "X, Y, gałka lub krzyżak na kontrolerze: pokaż, którym graczem jesteś",
+              24, SZARY, center=(SZEROKOSC // 2, 416))
 
     def _rysuj_wiersz(self, ekran, wiersz, ramka, wybrany):
         rozmiar = int(min(46, ramka.h * 0.82))

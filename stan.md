@@ -6,19 +6,22 @@ Każdy agent czyta ten plik przed pracą i aktualizuje go po pracy. Opisuje stan
 
 ## W skrócie
 
-Wersja 0.15.0 działa: menu, mecze do kilku wygranych rund, zapisywane mapy, platformy (prostokąty, skosy, elipsy) ustawiane myszką i od dwóch do czterech płynnie animowanych patyczaków, które skaczą i walczą pięściami oraz bronią spadającą na planszę, z dźwiękami i muzyką.
+Wersja 0.16.0 działa: menu, mecze do kilku wygranych rund, zapisywane mapy, platformy (prostokąty, skosy, elipsy) ustawiane myszką i od dwóch do czterech płynnie animowanych patyczaków, które skaczą i walczą pięściami oraz bronią spadającą na planszę, z dźwiękami i muzyką.
 
 ## Uruchamianie
 
 - Gra: dwuklik w `graj.bat` albo `.\.venv\Scripts\python.exe gra.py`.
-- Testy: `.\.venv\Scripts\python.exe -m unittest` (227 testów, wszystkie przeszły 2026-12-28). Szybciej: każdy moduł `test_...` osobno i równolegle.
+- Testy: `.\.venv\Scripts\python.exe -m unittest` (231 testów, wszystkie przeszły 2026-12-28). Szybciej: każdy moduł `test_...` osobno i równolegle.
 - Samo menu do obejrzenia: `.\.venv\Scripts\python.exe menu.py`.
 
 ## Sterowanie
 
-- Gracz 1: A i D ruch, W skok, S kucanie, C cios. Gracz 2: strzałki (góra skok, dół kucanie), przecinek cios.
-- Kontrolery: lewa gałka lub krzyżak (w dół kucanie), przycisk 0 skok (zwykle A), 2 cios (X), 7 powrót do menu (Start). Pady PlayStation i Switch zgłaszają krzyżak jako przyciski 11-14, a Start jako 6; gra rozpoznaje je po braku krzyżaka i co najmniej 15 przyciskach. Inne pady mogą mieć inne numery przycisków. Przy 2 graczach pierwszy podłączony steruje graczem 1, drugi graczem 2.
-- Gracze 3 i 4 grają tylko na kontrolerach. Przy 3-4 graczach kontrolery trafiają kolejno do gracza 3, 4 (jeśli gra), 1 i 2, więc 3 osoby wystarczy obsłużyć jednym padem i klawiaturą. Bez kontrolera dla gracza 3 lub 4 menu to pisze i mecz nie rusza; po odłączeniu w walce następna runda czeka na kontroler. W trakcie meczu odłączony kontroler zostawia wolne miejsce (`None` w `gra.pady`), więc pozostali zachowują swoje postacie, a podłączony ponownie wraca do tego samego gracza. Jeśli dla gracza 3 lub 4 brakuje kontrolera, a ma go ktoś grający też na klawiaturze, następna runda przesuwa przydział.
+- Docelowo wszyscy grają na kontrolerach; klawiatura jest zastępstwem, dopóki autor ma jeden pad.
+- Przydział (wszystkie zasady w `sterowanie.py`): kontrolery idą kolejno do graczy 1, 2, 3, 4. Pierwszy gracz bez kontrolera gra WSAD (A i D ruch, W skok, S kucanie, C cios), drugi strzałkami (góra skok, dół kucanie, przecinek cios). Gracz z kontrolerem nie ma klawiszy. Gdy bez sterowania zostaje ktoś jeszcze, menu pisze, ilu kontrolerów brakuje, i mecz nie rusza.
+- W meczu nikt nie zmienia postaci: odłączony kontroler zostawia wolne miejsce (`None` w `gra.pady`). Wolny zestaw klawiszy od razu przejmuje tego gracza; zestawu, którym ktoś gra, nikt mu nie odbiera. Gdy nie ma wolnego, następna runda czeka. Podłączony kontroler wypełnia pierwsze wolne miejsce, więc po odłączeniu dwóch naraz wracają w kolejności numerów graczy, niezależnie od tego, który pad to który. Nowy pad podłączony w meczu (bez wolnego miejsca) trafia do następnego gracza z kolei.
+- Ekran „Kto czym gra”: po „Graj”. Mecz zaczyna A, Start lub Enter, cofa B lub Esc. Inne przyciski, gałka i krzyżak podświetlają kartę gracza tego kontrolera. Rewanż i Tab z ustawiania platform pomijają ten ekran.
+- Kontrolery: lewa gałka lub krzyżak (w dół kucanie), przycisk 0 skok (zwykle A), 2 cios (X), 7 powrót do menu (Start). Pady PlayStation i Switch zgłaszają krzyżak jako przyciski 11-14, a Start jako 6; gra rozpoznaje je po braku krzyżaka i co najmniej 15 przyciskach. Inne pady mogą mieć inne numery przycisków.
+- Całe menu i mecz da się obsłużyć samym kontrolerem; ustawianie platform jest na myszce, kontrolerem (Start) da się z niego wyjść. Podpowiedzi w walce pokazują tylko używane sterowanie.
 - Kucanie: tylko na ziemi, wolny chód, pod niskim sufitem nie da się wstać. Cios stojącego nie trafia kucającego, cios z kucków trafia.
 - Menu: strzałki lub WSAD, Enter lub spacja, Esc wstecz; myszka; kontroler: krzyżak lub gałka, 0 wybiera, 1 cofa.
 - Mecz: wygrywa, kto pierwszy zdobędzie ustaloną liczbę rund (domyślnie 3, w ustawieniach 1 do 9). Remis nie daje punktu.
@@ -37,7 +40,7 @@ Wersja 0.15.0 działa: menu, mecze do kilku wygranych rund, zapisywane mapy, pla
 - Zderzenia w każdym kroku używają `przeszkody_w_grze` w `swiat.py`: platformy z kopiami za krawędziami, bez dalekich kopii i zapamiętane. `zawiniete` daje wszystkie kopie.
 - Zapis mapy idzie najpierw do pliku obok, więc przerwany nie niszczy poprzedniej. Gdy się nie uda, gra działa dalej i pisze o tym na ekranie.
 - `ksztalty.py`: elipsy i obrócone prostokąty. Zwykły prostokąt to `pygame.Rect`; inna figura to `Platforma` (Rect z `ksztalt` i `kat`), której rect NIE jest obwiednią, więc do zderzeń i rysowania służą funkcje z tego modułu.
-- `menu.py`: menu, `Mecz`, `Ustawienia`, `Mapy` i patyczaki w tle. Opis interfejsu jest na górze pliku. Liczba graczy to `menu.liczba_graczy`; gra tworzy tylu patyczaków (`stworz_graczy`), przydział padów to `kolejnosc_padow` w `gra.py`, a start `rozstaw` w `swiat.py`.
+- `menu.py`: menu, `Mecz`, `Ustawienia`, `Mapy` i patyczaki w tle. Opis interfejsu jest na górze pliku. Liczba graczy to `menu.liczba_graczy`; gra tworzy tylu patyczaków (`stworz_graczy`), przydział sterowania jest w `sterowanie.py`, a start `rozstaw` w `swiat.py`.
 - Kolory i nazwy graczy są w `menu.py` (`KOLORY`), a wybór w `ustawienia.json`. Nazwane mapy są w folderze `mapy/`. Oba poza gitem, obok `mapa.json`.
 - W testach `Gra(plik, od_razu=True)` pomija menu; ustawienia i mapy powstają obok podanego pliku, więc testy nie ruszają danych gracza.
 - `gra.py`: okno, sterowanie, rysowanie planszy i zatrzymanie przy trafieniu (stałe `STOP_...`).
@@ -53,7 +56,7 @@ Wersja 0.15.0 działa: menu, mecze do kilku wygranych rund, zapisywane mapy, pla
 - Muzyka gra w menu i w walce, w ustawianiu platform jest cisza.
 - Kolejny cios w ciągu 0,8 s to następny z serii; różnią się tylko wyglądem.
 - Plansza nie może się trząść, bo musi pasować do prawdziwych przedmiotów.
-- `test_gry.py`, `test_animacji.py`, `test_dzwiekow.py`, `test_menu.py`, `test_bronie.py`, `test_bronie_grafika.py`, `test_graczy.py`, `test_poprawek.py`, `test_bazooki.py`: testy. Test losowej walki pilnuje, żeby kończyny nie przeskakiwały.
+- `test_gry.py`, `test_animacji.py`, `test_dzwiekow.py`, `test_menu.py`, `test_bronie.py`, `test_bronie_grafika.py`, `test_graczy.py`, `test_poprawek.py`, `test_bazooki.py`, `test_sterowania.py`: testy. Test losowej walki pilnuje, żeby kończyny nie przeskakiwały.
 - Folder `animacje/`: robocza kopia, z której powstały animacje; tylko na dysku, nie dodawać do gita.
 - `mapa.json`: mapa ustawiona na danym komputerze, poza gitem. Usunięcie pliku przywraca mapę domyślną.
 - Po skosie da się wejść do ok. 60 stopni; bardziej stromy działa jak ściana. Mapa z figurami nie wczyta się w wersji starszej niż 0.9.0.
@@ -77,13 +80,13 @@ Wersja 0.15.0 działa: menu, mecze do kilku wygranych rund, zapisywane mapy, pla
 
 ## Do zrobienia
 
-- Sprawdzić grę z projektorem (jeszcze nie sprawdzone). Autor potwierdził 2026-12-28, że prawdziwy kontroler działa; szczegółów (Start, gra w 3 osoby, odłączenie w walce) nie podał.
+- Sprawdzić grę z projektorem (jeszcze nie sprawdzone). Autor potwierdził 2026-12-28, że prawdziwy kontroler działa, także Start i grę w 3 osoby.
 - Do decyzji autora: na zupełnie pustej mapie runda może się nie skończyć, bo po pierwszym trafieniu gracze spadają równie szybko na różnych wysokościach i nie mogą się już dosięgnąć. Pomaga Tab albo Esc.
 - Zagrać w dwie osoby i dopasować siłę, zasięg i tempo ciosów (stałe na górze `swiat.py`).
 - Ocenić na żywo tempo i wygląd animacji (dotąd sprawdzane na pojedynczych klatkach).
 - Ocenić ze słuchu brzmienie i głośność dźwięków, także na głośnikach projektora (w grze: Ustawienia, domyślne w `menu.py`).
 - Sprawdzić na żywo ustawianie i chodzenie po skosach i elipsach (dotąd testy i scenariusz z wysyłanymi zdarzeniami).
-- Sprawdzić z prawdziwym kontrolerem menu i powrót do niego przyciskiem 7 (nie każdy pad ma tam Start).
+- Sprawdzić z prawdziwym kontrolerem ekran „Kto czym gra” i podświetlanie (menu, Start i gra w 3 osoby potwierdzone przez autora); odłączenie w walce i dwa kontrolery naraz jeszcze nie.
 - Ocenić w prawdziwej walce wyważenie broni (liczby na górze `bronie.py`), jej wygląd i dźwięki.
 - Zagrać w 3-4 osoby na żywo (dotąd testy i automatyczna walka w oknie: ok. 95 klatek/s przy 4 graczach i wielu wybuchach, tyle samo co 0.13.0 w tej samej próbie).
 - Dodać link do inspiracji w `CLAUDE.md`.

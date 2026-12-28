@@ -9,6 +9,12 @@ Wzór wpisu:
 
 ---
 
+## 0.16.0 (2026-12-28)
+- Kontrolery idą teraz kolejno do graczy 1-4, a klawiatura (WSAD i strzałki) tylko zastępuje brakujące.
+- Przed meczem pojawia się ekran „Kto czym gra”; kontroler podświetla na nim swojego gracza.
+- W meczu nikt nie zmienia postaci; po odłączeniu kontrolera gracza może przejąć wolny zestaw klawiszy.
+- Podpowiedzi w walce pokazują tylko to sterowanie, którego gracze używają.
+
 ## 0.15.0 (2026-12-28)
 - Patyczaki mają 12 punktów życia, a cios pięścią zabiera 1 (dotąd rundę wygrywało 10 ciosów).
 - Pocisk z pistoletu zabiera 1 punkt, miecz i włócznia po 2, wybuch bazooki od 5 w środku do 2 na brzegu.

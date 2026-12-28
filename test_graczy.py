@@ -119,7 +119,7 @@ class TestZasad(Baza):
         self.assertEqual(rozstrzygnij_ciosy(gra.gracze, gra.platformy), [(0, 2)])
         self.assertEqual((trup.zycie, gra.gracze[0].zycie), (0, MAKS_ZYCIE))
         x = trup.cialo.x
-        gra.obsluz(pygame.Event(pygame.KEYDOWN, key=pygame.K_UP))
+        gra.obsluz(pygame.Event(pygame.KEYDOWN, key=pygame.K_w))  # jego klawisze
         with mock.patch.object(gra, "ruch_gracza", return_value=1):
             self.kroki(gra, 20)
         self.assertEqual((trup.cialo.x, trup.cialo.bottom), (x, 620))
@@ -163,71 +163,6 @@ class TestStartu(Baza):
                             self.assertGreater(
                                 abs(a.cialo.centerx - b.cialo.centerx)
                                 + abs(a.cialo.centery - b.cialo.centery), 100)
-
-
-class TestKontrolerow(Baza):
-    def test_przydzial(self):
-        self.assertEqual(modul_gry.kolejnosc_padow(2), [0, 1])
-        self.assertEqual(modul_gry.kolejnosc_padow(3), [2, 0, 1])
-        self.assertEqual(modul_gry.kolejnosc_padow(4), [2, 3, 0, 1])
-
-    def test_dwaj_gracze_jak_dotad(self):
-        gra = self.gra(2, 2)
-        self.assertEqual([gra.pad_gracza(i).numer for i in (0, 1)], [0, 1])
-
-    def test_trzech_z_jednym_padem(self):
-        gra = self.gra(3, 1)
-        self.assertFalse(gra.w_menu)
-        self.assertEqual(gra.pad_gracza(2).numer, 0)
-        self.assertIsNone(gra.pad_gracza(0))
-        self.kroki(gra, 3)
-        trzeci = gra.gracze[2]
-        gra.obsluz(pygame.Event(pygame.JOYBUTTONDOWN, button=0, instance_id=0))
-        self.kroki(gra, 5)
-        self.assertLess(trzeci.vy, 0)
-        self.assertEqual(gra.gracze[0].vy, 0)
-
-    def test_bez_kontrolera_mecz_nie_rusza(self):
-        for graczy, padow, brak in [(3, 0, "gracza 3."), (4, 0, "gracza 3 i 4."),
-                                    (4, 1, "gracza 4.")]:
-            with self.subTest(graczy=graczy, padow=padow):
-                gra = self.gra(graczy, padow)
-                self.assertTrue(gra.w_menu)
-                self.assertFalse(gra.mecz_trwa)
-                self.assertIn(brak, gra.menu.komunikat)
-                gra.obsluz(pygame.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
-                self.assertTrue(gra.w_menu)
-                gra.rysuj()
-                # Tab z edytora też nie zaczyna meczu.
-                gra.w_menu, gra.edycja = False, True
-                gra.przelacz_edycje()
-                self.assertTrue(gra.w_menu)
-
-    def test_odlaczenie_w_walce_wstrzymuje_nastepna_runde(self):
-        gra = self.gra(4, 2)
-        self.kroki(gra, 10)
-        self.odlacz(gra, 0)
-        self.kroki(gra, 100)
-        gra.rysuj()
-        self.assertFalse(gra.w_menu)
-        for g in gra.gracze[1:]:
-            g.zycie = 0
-        gra.sprawdz_koniec()
-        self.kroki(gra, 800)
-        self.assertIsNotNone(gra.koniec)
-        self.assertEqual(gra.menu.mecz.wynik, [1, 0, 0, 0])
-        self.podlacz(gra, 5)
-        self.kroki(gra, 2)
-        self.assertIsNone(gra.koniec)
-        self.assertEqual(gra.menu.mecz.wynik, [1, 0, 0, 0])
-
-    def test_odlaczenie_przy_dwoch_nic_nie_wstrzymuje(self):
-        gra = self.gra(2, 1)
-        self.odlacz(gra, 0)
-        gra.gracze[1].zycie = 0
-        gra.sprawdz_koniec()
-        self.kroki(gra, 400)
-        self.assertIsNone(gra.koniec)
 
 
 class TestMenuIEkranu(Baza):

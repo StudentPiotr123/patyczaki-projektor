@@ -231,7 +231,11 @@ class TestSterowania(Baza):
             ["Graj", "Liczba graczy", "Ustaw platformy", "Mapy", "Ustawienia", "Wyjście"],
         )
         self.assertEqual(self.wybierz("Ustaw platformy"), m.EDYTUJ)
-        self.assertEqual(self.wybierz("Graj"), m.GRAJ)
+        self.assertIsNone(self.wybierz("Graj"))  # najpierw ekran sterowania
+        self.assertEqual(self.menu.ekran, "sterowanie")
+        self.assertEqual(self.klawisz(pygame.K_RETURN), m.GRAJ)
+        self.klawisz(pygame.K_ESCAPE)
+        self.assertEqual(self.menu.ekran, "start")
         self.assertIsNone(self.klawisz(pygame.K_ESCAPE))
         self.assertEqual(self.klawisz(pygame.K_RETURN), m.WYJSCIE)
         self.assertEqual(self.menu.obsluz(pygame.Event(pygame.QUIT)), m.WYJSCIE)
@@ -261,7 +265,10 @@ class TestSterowania(Baza):
             return self.menu.obsluz(pygame.Event(pygame.MOUSEBUTTONDOWN, pos=poz, button=1))
 
         self.assertIsNone(kliknij((5, 5)))
-        self.assertEqual(kliknij(self.menu._ramka(0).center), m.GRAJ)
+        self.assertIsNone(kliknij(self.menu._ramka(0).center))
+        self.assertEqual(kliknij(self.menu._ramka(0).center), m.GRAJ)  # "Walcz!"
+        kliknij(self.menu._ramka(1).center)  # "Wróć"
+        self.assertEqual(self.menu.ekran, "start")
         kliknij(self.menu._ramka(4).center)
         ramka = self.menu._ramka(0)
         kliknij((ramka.right - 20, ramka.centery))
@@ -315,7 +322,7 @@ class TestSterowania(Baza):
                     self.menu.rysuj(ekran, 0.5)
                     jasnosc = sum(pygame.transform.average_color(ekran)[:3]) / 3
                     self.assertLess(jasnosc, 20, self.menu.ekran)
-        self.assertEqual(len(odwiedzone), 7)
+        self.assertEqual(len(odwiedzone), 8)
 
 
 class TestWGrze(unittest.TestCase):
@@ -344,6 +351,11 @@ class TestWGrze(unittest.TestCase):
         for _ in range(ile):
             self.gra.krok()
 
+    def graj(self):
+        """"Graj" w menu i Enter na ekranie sterowania."""
+        self.wybierz("Graj")
+        self.klawisz(pygame.K_RETURN)
+
     def wygraj_runde(self, numer):
         """Pokonuje przeciwnika i czeka na to, co jest po rundzie."""
         self.gra.gracze[1 - numer].zycie = 0
@@ -353,7 +365,7 @@ class TestWGrze(unittest.TestCase):
 
     def test_mecz_do_konca_i_rewanz(self):
         self.assertTrue(self.gra.w_menu)
-        self.wybierz("Graj")
+        self.graj()
         self.assertFalse(self.gra.w_menu)
         for numer in (0, 1, 0):
             self.wygraj_runde(numer)
@@ -369,7 +381,7 @@ class TestWGrze(unittest.TestCase):
         self.assertTrue(all(g.zycie == 12 for g in self.gra.gracze))
 
     def test_remis_nie_daje_punktu(self):
-        self.wybierz("Graj")
+        self.graj()
         for g in self.gra.gracze:
             g.zycie = 0
         self.gra.sprawdz_koniec()
@@ -378,7 +390,7 @@ class TestWGrze(unittest.TestCase):
         self.assertFalse(self.gra.w_menu)
 
     def test_esc_wraca_do_menu_a_wyjscie_zamyka(self):
-        self.wybierz("Graj")
+        self.graj()
         self.klawisz(pygame.K_ESCAPE)
         self.assertTrue(self.gra.w_menu and self.gra.dziala)
         self.wybierz("Wyjście")
@@ -407,7 +419,7 @@ class TestWGrze(unittest.TestCase):
         self.assertTrue(self.gra.mecz_trwa)
 
     def test_tab_w_meczu_zachowuje_wynik(self):
-        self.wybierz("Graj")
+        self.graj()
         self.wygraj_runde(1)
         self.klawisz(pygame.K_TAB, pygame.K_TAB)
         self.assertEqual(self.gra.menu.mecz.wynik, [0, 1])
@@ -435,7 +447,7 @@ class TestWGrze(unittest.TestCase):
 
     def test_kolory_i_nazwy_z_menu(self):
         self.gra.menu.ustawienia.zmien_kolor(0, 1, 2)
-        self.wybierz("Graj")
+        self.graj()
         nazwa = self.gra.menu.nazwy_graczy()[0]
         self.assertNotEqual(nazwa, "niebieski")
         self.assertEqual(self.gra.gracze[0].kolor, m.KOLORY[nazwa])
@@ -444,7 +456,7 @@ class TestWGrze(unittest.TestCase):
         self.assertEqual(self.gra.koniec, f"Wygrywa {nazwa}!")
 
     def test_m_zgadza_sie_z_ustawieniem(self):
-        self.wybierz("Graj")
+        self.graj()
         self.klawisz(pygame.K_m)
         self.assertTrue(self.gra.dzwieki.wyciszone)
         self.assertTrue(m.Ustawienia(self.f / "ustawienia.json").wyciszone)

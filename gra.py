@@ -9,10 +9,8 @@ from animacje import Animator, Efekty, Malarz
 from bronie import BAZOOKA, Bronie
 from dzwieki import Dzwieki
 from ksztalty import kat, obroc, wierzcholki, zwykly
-from menu import (
-    EDYTUJ, GRACZE_Z_KLAWIATURA, GRAJ, MAPA, WYJSCIE, Mapy, Menu, Ustawienia, napis,
-    opis_braku, rysuj_wynik,
-)
+from menu import EDYTUJ, GRAJ, MAPA, WYJSCIE, Mapy, Menu, Ustawienia, napis, rysuj_wynik
+from sterowanie import klawiatura, opis_braku_w_walce, podpowiedzi
 from swiat import (
     KROK, MAKS_ZYCIE, PRZESUNIECIA, SZEROKOSC, WYSOKOSC, Edytor, Patyczak,
     przeszkody_w_grze, rozstaw, rozstrzygnij_ciosy, wczytaj_mape, wynik_rundy, zapisz_mape,
@@ -41,14 +39,9 @@ STOP_KONCA = 0.15
 ZWOLNIENIE = 0.2  # tempo gry po wciśnięciu F2
 GLOSNE_LADOWANIE = 150  # prędkość spadania, od której słychać lądowanie
 
-PODPOWIEDZ_GRY = (
-    "G1: A D W, S kucanie, C cios/broń    "
-    "G2: strzałki, przecinek cios/broń    "
-    "Tab: platformy    M: dźwięk    F2: zwolnij    F11: ekran    Esc: menu"
-)
 PODPOWIEDZ_EDYTORA = (
     "USTAWIANIE    środek: przesuń    krawędź: zmień rozmiar    "
-    "puste: nowa    prawy: usuń    kółko: obrót    K: kształt    M: dźwięk    Tab: graj    Esc: menu"
+    "puste: nowa    prawy: usuń    kółko: obrót    K: kształt    M: dźwięk    Tab: graj    Esc/Start: menu"
 )
 
 
@@ -80,11 +73,6 @@ def pad_kuca(pad):
         return True
     return pad.get_numaxes() > 1 and pad.get_axis(1) > 0.5
 
-
-def kolejnosc_padow(liczba_graczy):
-    """Numery graczy (od 0) w kolejności, w jakiej dostają kontrolery."""
-    bez_klawiatury = list(range(GRACZE_Z_KLAWIATURA, liczba_graczy))
-    return bez_klawiatury + list(range(GRACZE_Z_KLAWIATURA))
 
 
 def dzwiek_ruchu(gracz, przed):
@@ -129,9 +117,11 @@ class Gra:
         self.kursor = (0, 0)  # ostatnia pozycja myszy w edytorze
         self.dziala = True
         self.czas = 0.0
-        # W kolejności podłączenia; kto który dostaje: kolejnosc_padow().
+        # Numer miejsca to numer gracza (zasady w sterowanie.py).
         # None: pad odłączony w trakcie meczu, jego miejsce czeka na ponowne podłączenie.
         self.pady = []
+        self.klawiatury = {}  # numer gracza -> zestaw klawiszy, w trwającym meczu
+        self.koniec_podpowiedzi = 0.0
         self.blad_zapisu = False
         self.dzwieki = Dzwieki()
         self.menu = Menu(
@@ -159,10 +149,18 @@ class Gra:
         self.animatory = [Animator(self.efekty) for _ in self.gracze]
 
     def pad_gracza(self, numer):
-        for pad, czyj in zip(self.pady, kolejnosc_padow(len(self.gracze))):
-            if czyj == numer:
-                return pad
-        return None
+        return self.pady[numer] if numer < len(self.pady) else None
+
+    def z_padem(self):
+        return {g.numer for g in self.gracze if self.pad_gracza(g.numer)}
+
+    def przydziel_klawiature(self, od_nowa=False):
+        """Rozdaje klawisze graczom bez pada i na nowo pokazuje podpowiedzi."""
+        dotad = None if od_nowa else self.klawiatury
+        nowe = klawiatura(len(self.gracze), self.z_padem(), dotad)
+        if od_nowa or nowe != self.klawiatury:
+            self.koniec_podpowiedzi = self.czas + CZAS_PODPOWIEDZI
+        self.klawiatury = nowe
 
     def pad_zdarzenia(self, z):
         for pad in self.pady:
@@ -181,7 +179,13 @@ class Gra:
             self.pady[self.pady.index(None)] = pad
         else:
             self.pady.append(pad)
+        self.zmiana_padow()
+
+    def zmiana_padow(self):
         self.menu.liczba_padow = len(self.pady) - self.pady.count(None)
+        self.menu.podswietlenia.clear()
+        if self.mecz_trwa:
+            self.przydziel_klawiature()
 
     def odlacz_pad(self, z):
         # W meczu pozostali zachowują swoje postacie.
@@ -190,16 +194,16 @@ class Gra:
         ]
         if not self.mecz_trwa:
             self.zsun_pady()
-        self.menu.liczba_padow = len(self.pady) - self.pady.count(None)
+        self.zmiana_padow()
 
     def zsun_pady(self):
         self.pady = [p for p in self.pady if p]
 
-    def bez_pada(self):
+    def bez_sterowania(self):
         """Numery (od 1) graczy, którymi w tej chwili nie ma czym sterować."""
         return [
             g.numer + 1 for g in self.gracze
-            if g.numer >= GRACZE_Z_KLAWIATURA and not self.pad_gracza(g.numer)
+            if not self.pad_gracza(g.numer) and g.numer not in self.klawiatury
         ]
 
     def otworz_menu(self, ekran="start", wybrany=0):
@@ -221,7 +225,8 @@ class Gra:
         self.menu.nowy_mecz()
         self.w_menu = self.edycja = False
         self.mecz_trwa = True
-        self.czas = 0.0  # podpowiedź klawiszy pokazuje się na początku meczu
+        self.czas = 0.0
+        self.przydziel_klawiature(od_nowa=True)
         for gracz, kolor in zip(self.gracze, self.menu.kolory()):
             gracz.kolor = kolor
         self.nowa_runda()
@@ -229,7 +234,7 @@ class Gra:
     def po_rundzie(self):
         """Następna runda albo, gdy ktoś wygrał mecz, ekran końca."""
         if self.menu.mecz.zwyciezca is None:
-            if self.menu.brakuje_padow():
+            if self.bez_sterowania():
                 # Runda poczeka, aż kontroler wróci; wynik meczu zostaje.
                 self.koniec = self.koniec or "Przerwa"
                 self.do_nowej_rundy = 0.0
@@ -254,8 +259,6 @@ class Gra:
     def nowa_runda(self):
         self.koniec = None  # napis po rundzie; None = walka trwa
         self.do_nowej_rundy = 0.0
-        if self.bez_pada():
-            self.zsun_pady()  # wolny pad przechodzi do gracza, który nie ma czym grać
         self.stop = 0.0  # ile jeszcze trwa zatrzymanie na trafieniu
         self.paski = [float(MAKS_ZYCIE)] * len(self.gracze)
         for gracz in self.gracze:
@@ -322,7 +325,9 @@ class Gra:
             elif z.key == pygame.K_F2:
                 self.zwolnione = not self.zwolnione
             elif not self.edycja and not self.koniec:
-                for gracz, (_, _, skok, _, cios) in zip(self.gracze, KLAWISZE):
+                for numer, zestaw in self.klawiatury.items():
+                    gracz = self.gracze[numer]
+                    _, _, skok, _, cios = KLAWISZE[zestaw]
                     if gracz.zycie <= 0:
                         continue
                     if z.key == skok:
@@ -359,8 +364,27 @@ class Gra:
         pad = self.pad_zdarzenia(z)
         return PRZYCISK_MENU_BEZ_KRZYZAKA if pad and krzyzak_z_przyciskow(pad) else PRZYCISK_MENU
 
+    def pokaz_kto_to(self, z):
+        """Na ekranie sterowania odezwanie się kontrolera podświetla jego gracza."""
+        if z.type == pygame.JOYBUTTONDOWN:
+            if z.button in (0, 1, self.przycisk_menu(z)):
+                return  # te zaczynają mecz albo cofają
+        elif z.type == pygame.JOYHATMOTION:
+            if z.value == (0, 0):
+                return
+        elif z.type != pygame.JOYAXISMOTION or z.axis > 1 or abs(z.value) < 0.6:
+            return  # dalsze osie to często spusty, które odzywają się same
+        pad = self.pad_zdarzenia(z)
+        if pad:
+            self.menu.podswietl(self.pady.index(pad))
+
     def zdarzenie_dla_menu(self, z):
-        """Krzyżak złożony z przycisków zamienia na zwykły."""
+        """Krzyżak złożony z przycisków zamienia na zwykły, a Start przed walką na A."""
+        if self.menu.ekran == "sterowanie":
+            self.pokaz_kto_to(z)
+            if z.type == pygame.JOYBUTTONDOWN and z.button == self.przycisk_menu(z):
+                return pygame.Event(
+                    pygame.JOYBUTTONDOWN, button=0, instance_id=z.instance_id)
         if z.type == pygame.JOYBUTTONDOWN and z.button in PRZYCISKI_KRZYZAKA:
             pad = self.pad_zdarzenia(z)
             if pad and krzyzak_z_przyciskow(pad):
@@ -371,20 +395,17 @@ class Gra:
         return z
 
     def ruch_gracza(self, numer, wcisniete):
-        ruch = 0
-        if numer < len(KLAWISZE):
-            lewo, prawo = KLAWISZE[numer][:2]
-            ruch = wcisniete[prawo] - wcisniete[lewo]
-        pad = self.pad_gracza(numer)
-        if not ruch and pad:
-            ruch = ruch_pada(pad)
-        return ruch
+        if pad := self.pad_gracza(numer):
+            return ruch_pada(pad)
+        if numer not in self.klawiatury:
+            return 0
+        lewo, prawo = KLAWISZE[self.klawiatury[numer]][:2]
+        return wcisniete[prawo] - wcisniete[lewo]
 
     def czy_kuca(self, numer, wcisniete):
-        if numer < len(KLAWISZE) and wcisniete[KLAWISZE[numer][3]]:
-            return True
-        pad = self.pad_gracza(numer)
-        return bool(pad) and pad_kuca(pad)
+        if pad := self.pad_gracza(numer):
+            return pad_kuca(pad)
+        return numer in self.klawiatury and bool(wcisniete[KLAWISZE[self.klawiatury[numer]][3]])
 
     def krok(self):
         if self.w_menu:
@@ -399,7 +420,7 @@ class Gra:
         ]
         if self.koniec:
             self.do_nowej_rundy -= KROK
-            czeka_na_pad = self.menu.mecz.zwyciezca is None and self.menu.brakuje_padow()
+            czeka_na_pad = self.menu.mecz.zwyciezca is None and self.bez_sterowania()
             if self.do_nowej_rundy <= 0 and not czeka_na_pad:
                 self.po_rundzie()
                 return
@@ -518,20 +539,23 @@ class Gra:
             rysuj_wynik(self.ekran, self.menu.mecz, self.menu.kolory())
             if self.koniec:
                 self.rysuj_koniec()
-            if brak := self.bez_pada():
-                napis(self.ekran, opis_braku(brak), 32, KOLOR_EDYTORA,
+            if brak := self.bez_sterowania():
+                napis(self.ekran, opis_braku_w_walce(brak), 32, KOLOR_EDYTORA,
                       center=(SZEROKOSC // 2, 190))
         if self.blad_zapisu:
             napis(self.ekran, "Nie udało się zapisać mapy na dysku.", 32, KOLOR_EDYTORA,
                   center=(SZEROKOSC // 2, 230))
         if self.edycja:
             self.rysuj_napis(PODPOWIEDZ_EDYTORA, KOLOR_EDYTORA)
-        elif self.czas < CZAS_PODPOWIEDZI:
-            self.rysuj_napis(PODPOWIEDZ_GRY, (170, 170, 170))
+        elif self.czas < self.koniec_podpowiedzi:
+            gora, dol = podpowiedzi(len(self.gracze), self.z_padem(), self.klawiatury)
+            self.rysuj_napis(gora, (170, 170, 170), 20)
+            self.rysuj_napis(dol, (170, 170, 170))
 
-    def rysuj_napis(self, tekst, kolor):
+    def rysuj_napis(self, tekst, kolor, wyzej=0):
         obraz = self.czcionka.render(tekst, True, kolor, TLO)
-        self.ekran.blit(obraz, obraz.get_rect(midbottom=(SZEROKOSC // 2, WYSOKOSC - 12)))
+        self.ekran.blit(
+            obraz, obraz.get_rect(midbottom=(SZEROKOSC // 2, WYSOKOSC - 12 - wyzej)))
 
     def rysuj_zycie(self, g):
         # Gracze 1 i 2 u góry po lewej i prawej, 3 i 4 w drugim rzędzie pod nimi.

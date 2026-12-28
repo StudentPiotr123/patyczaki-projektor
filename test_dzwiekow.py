@@ -16,6 +16,7 @@ import pygame
 
 import dzwieki
 import gra as modul_gry
+import sterowanie
 from dzwieki import FOLDER, MUZYKA, NAZWY, PRZEPISY, PROBKI, Dzwieki
 
 
@@ -270,9 +271,16 @@ class TestDzwiekowWGrze(unittest.TestCase):
         self.nagrane.wycisz.assert_called_once_with(True)
 
     def test_podpowiedzi_mieszcza_sie_na_ekranie(self):
-        for tekst in (modul_gry.PODPOWIEDZ_GRY, modul_gry.PODPOWIEDZ_EDYTORA):
-            self.assertIn("M: dźwięk", tekst)
-            self.assertLessEqual(self.gra.czcionka.size(tekst)[0], 1260)
+        teksty = [modul_gry.PODPOWIEDZ_EDYTORA]
+        for graczy in (2, 3, 4):
+            for padow in range(5):
+                z_padem = set(range(min(padow, graczy)))
+                klawisze = sterowanie.klawiatura(graczy, z_padem)
+                gora, dol = sterowanie.podpowiedzi(graczy, z_padem, klawisze)
+                teksty += [gora, dol]
+                self.assertEqual("M: dźwięk" in dol, bool(klawisze))
+        for tekst in teksty:
+            self.assertLessEqual(self.gra.czcionka.size(tekst)[0], 1260, tekst)
 
     def test_cala_gra_bez_karty_dzwiekowej(self):
         pygame.quit()
