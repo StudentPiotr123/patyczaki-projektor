@@ -366,7 +366,7 @@ class TestWGrze(unittest.TestCase):
         self.wybierz("Rewanż")
         self.assertFalse(self.gra.w_menu)
         self.assertEqual(self.gra.menu.mecz.wynik, [0, 0])
-        self.assertTrue(all(g.zycie == 100 for g in self.gra.gracze))
+        self.assertTrue(all(g.zycie == 12 for g in self.gra.gracze))
 
     def test_remis_nie_daje_punktu(self):
         self.wybierz("Graj")

@@ -128,7 +128,7 @@ class TestWalki(unittest.TestCase):
     def test_trafienie_i_odrzut(self):
         self.a.uderz()
         self.ciosy()
-        self.assertEqual((self.a.zycie, self.b.zycie), (100, 90))
+        self.assertEqual((self.a.zycie, self.b.zycie), (12, 11))
         self.b.krok(0, [self.podloga])
         self.assertGreater(self.b.cialo.x, 440)
 
@@ -138,28 +138,28 @@ class TestWalki(unittest.TestCase):
                 self.b.cialo.x, self.a.zwrot, self.a.od_ciosu = x, zwrot, 1.0
                 self.a.uderz()
                 self.ciosy()
-                self.assertEqual(self.b.zycie, 100)
+                self.assertEqual(self.b.zycie, 12)
 
     def test_przerwa_miedzy_ciosami(self):
         self.a.uderz()
         self.ciosy()
         self.a.uderz()
         self.ciosy()
-        self.assertEqual(self.b.zycie, 90)
+        self.assertEqual(self.b.zycie, 11)
 
     def test_przeszkoda_oslania(self):
         self.b.cialo.x = 450
         sciana = pygame.Rect(429, 500, 20, 100)
         self.a.uderz()
         self.ciosy([self.podloga, sciana])
-        self.assertEqual(self.b.zycie, 100)
+        self.assertEqual(self.b.zycie, 12)
 
     def test_cios_przez_krawedz(self):
         self.a.cialo.bottomright = (SZEROKOSC - 2, 600)
         self.b.cialo.bottomleft = (5, 600)
         self.a.uderz()
         self.ciosy()
-        self.assertEqual(self.b.zycie, 90)
+        self.assertEqual(self.b.zycie, 11)
 
     def test_kucanie_unika_ciosu_ale_nie_niskiego(self):
         for _ in range(3):
@@ -168,12 +168,12 @@ class TestWalki(unittest.TestCase):
         self.assertEqual((self.b.cialo.h, self.b.cialo.bottom), (32, 600))
         self.a.uderz()
         self.ciosy()
-        self.assertEqual(self.b.zycie, 100)
+        self.assertEqual(self.b.zycie, 12)
         self.a.od_ciosu = 1.0
         self.a.krok(0, [self.podloga], kucanie=True)
         self.a.uderz()
         self.ciosy()
-        self.assertEqual(self.b.zycie, 90)
+        self.assertEqual(self.b.zycie, 11)
 
     def test_pod_niskim_sufitem_nie_wstaje(self):
         for _ in range(3):
@@ -188,7 +188,7 @@ class TestWalki(unittest.TestCase):
         self.a.uderz()
         self.b.uderz()
         self.ciosy()
-        self.assertEqual((self.a.zycie, self.b.zycie), (90, 90))
+        self.assertEqual((self.a.zycie, self.b.zycie), (11, 11))
 
 
 class TestEdytora(unittest.TestCase):
@@ -329,7 +329,7 @@ class TestKsztaltow(unittest.TestCase):
         kula = Platforma((429, 550, 20, 40), ELIPSA)
         a.uderz()
         rozstrzygnij_ciosy([a, b], [kula])
-        self.assertEqual(b.zycie, 100)
+        self.assertEqual(b.zycie, 12)
         self.assertFalse(przecina(kula, (400, 500), (500, 500)))
 
     def test_glowa_o_spod_nie_przenosi_na_wierzch(self):
@@ -438,7 +438,7 @@ class TestCalejGry(unittest.TestCase):
         a, b = gra.gracze
         for _ in range(10):
             gra.krok()
-        b.zycie = 10
+        b.zycie = 1
         a.cialo.bottomleft = (400, 620)
         b.cialo.bottomleft = (440, 620)
         a.zwrot = 1
@@ -449,7 +449,7 @@ class TestCalejGry(unittest.TestCase):
         for _ in range(400):
             gra.krok()
         self.assertIsNone(gra.koniec)
-        self.assertEqual((a.zycie, b.zycie), (100, 100))
+        self.assertEqual((a.zycie, b.zycie), (12, 12))
 
     def test_pad(self):
         class Pad:
@@ -527,14 +527,14 @@ class TestBroniWGrze(unittest.TestCase):
         uzycia = RODZAJE[WLOCZNIA].uzycia
         for i in range(uzycia):
             self.a.vx = self.b.odrzut = 0
-            self.b.zycie = 100
+            self.b.zycie = 12
             self.postaw(500, 560)
             self.kroki(70)
             self.zagrane.clear()
             self.postaw(500, 560)
             self.klawisz(pygame.K_c)
             self.kroki(30)
-            self.assertEqual(self.b.zycie, 80)
+            self.assertEqual(self.b.zycie, 10)
             oczekiwane = ["mocne_trafienie", "wlocznia"] + ["pekniecie"] * (i == uzycia - 1)
             self.assertEqual(
                 sorted(d for d in self.zagrane if d != "ladowanie"), sorted(oczekiwane))
@@ -542,15 +542,15 @@ class TestBroniWGrze(unittest.TestCase):
         self.assertIsNone(self.gra.animatory[0].bron)
         # Wracają pięści.
         self.kroki(100)
-        self.b.zycie = 100
+        self.b.zycie = 12
         self.postaw(500, 540)
         self.klawisz(pygame.K_c)
         self.kroki(3)
-        self.assertEqual(self.b.zycie, 90)
+        self.assertEqual(self.b.zycie, 11)
 
     def test_strzal_zatrzymuje_gre_na_chwile_i_wygrywa(self):
         self.daj(self.a, PISTOLET)
-        self.b.zycie = 20
+        self.b.zycie = 1
         self.postaw(300, 500)
         self.klawisz(pygame.K_c)
         self.kroki(1)
@@ -573,7 +573,7 @@ class TestBroniWGrze(unittest.TestCase):
     def test_wygrana_meczu_bronia(self):
         self.gra.menu.mecz.wynik = [2, 0]
         self.daj(self.a, MIECZ)
-        self.b.zycie = 10
+        self.b.zycie = 1
         self.postaw(500, 550)
         self.klawisz(pygame.K_c)
         self.kroki(420)
@@ -583,7 +583,7 @@ class TestBroniWGrze(unittest.TestCase):
     def test_jednoczesne_trafienia_bronia_to_remis(self):
         for g in (self.a, self.b):
             self.daj(g, MIECZ)
-            g.zycie = 20
+            g.zycie = 2
         self.postaw(500, 550)
         self.klawisz(pygame.K_c)
         self.klawisz(pygame.K_COMMA)

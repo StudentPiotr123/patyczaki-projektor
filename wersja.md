@@ -9,6 +9,11 @@ Wzór wpisu:
 
 ---
 
+## 0.15.0 (2026-12-28)
+- Patyczaki mają 12 punktów życia, a cios pięścią zabiera 1 (dotąd rundę wygrywało 10 ciosów).
+- Pocisk z pistoletu zabiera 1 punkt, miecz i włócznia po 2, wybuch bazooki od 5 w środku do 2 na brzegu.
+- Mniej użyć: bazooka 1, włócznia 3, miecz 4. Pistolet nadal 6.
+
 ## 0.14.0 (2026-12-28)
 - Nowy, kreskówkowy wygląd wszystkich broni w ręce, na planszy i na spadochronie: gruby kontur, jasna obwódka, większe kształty. Tak samo narysowane są pocisk, rakieta, błysk, odłamki i smuga miecza.
 - Głowa patyczaka jest zawsze przed bronią, więc widać twarz.

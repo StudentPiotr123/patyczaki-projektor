@@ -84,7 +84,7 @@ class TestAnimacji(unittest.TestCase):
         self.assertLess(abs(self.anim_a.przysiad), 1)
 
     def test_pokonany_pada_i_nowa_runda_go_stawia(self):
-        self.b.zycie = 10
+        self.b.zycie = 1
         self.a.uderz()
         self.kroki(200)
         cialo = self.anim_b.cialo
@@ -249,7 +249,7 @@ class TestBroni(unittest.TestCase):
             self.krok(vx=vx, kuca=kuca)
             if i % 300 == 150 and self.g.zycie > 0:
                 self.efekty.wybuch(self.g.cialo.centerx + 30, self.g.cialo.centery, 100)
-                self.g.zycie = 100
+                self.g.zycie = 12
                 self.g.oberwij(-1)
                 self.g.odrzut, self.g.vy = -650, -380
             self.efekty.krok()
@@ -362,7 +362,7 @@ class TestBroni(unittest.TestCase):
         for wybuch in (False, True):
             self.setUp()
             self.podloga = [pygame.Rect(0, 600, SZEROKOSC, 40)]
-            self.g.zycie = 10
+            self.g.zycie = 1
             self.g.oberwij(1)
             self.anim.oberwie_mocno = True
             if wybuch:

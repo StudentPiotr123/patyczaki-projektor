@@ -64,7 +64,7 @@ class Baza(unittest.TestCase):
 class TestLiczb(Baza):
     def test_uzycia(self):
         self.assertEqual(
-            [RODZAJE[r].uzycia for r in (PISTOLET, WLOCZNIA, MIECZ, BAZOOKA)], [6, 4, 5, 2])
+            [RODZAJE[r].uzycia for r in (PISTOLET, WLOCZNIA, MIECZ, BAZOOKA)], [6, 3, 4, 1])
 
     def test_bazooka_spada_o_polowe_rzadziej(self):
         ile = dict.fromkeys(RODZAJE, 0)
@@ -103,23 +103,23 @@ class TestRakiety(Baza):
         self.assertAlmostEqual(wybuch.x, 100 + modul.ZASIEG_RAKIETY, delta=4)
         self.assertEqual((wybuch.promien, wybuch.dzwiek), (modul.PROMIEN_WYBUCHU, "wybuch"))
 
-    def test_na_graczu_zabiera_cztery_ciosy_i_odrzuca(self):
+    def test_na_graczu_zabiera_piec_punktow_i_odrzuca(self):
         a, b = self.tylko(100, 500)
         self.strzel(a)
-        self.assertEqual(self.zycia(), [100, 60])
+        self.assertEqual(self.zycia(), [12, 7])
         self.assertGreater(b.odrzut, 0)
 
-    def test_na_brzegu_dwa_ciosy_a_dalej_nic(self):
+    def test_na_brzegu_dwa_punkty_a_dalej_nic(self):
         a, b, c, d = self.tylko(100, 500, 590, 660)
         self.strzel(a)
-        self.assertEqual(self.zycia(), [100, 60, 80, 100])
+        self.assertEqual(self.zycia(), [12, 7, 10, 12])
 
     def test_rani_strzelca_i_wybucha_tuz_przy_scianie(self):
         a, b = self.tylko(400, 520)
         self.mapa = [PODLOGA, pygame.Rect(430, 500, 20, 120)]
         wybuch, = self.wybuchy(self.strzel(a, 30))
         self.assertLess(wybuch.x, 430)
-        self.assertEqual(self.zycia(), [60, 100])  # za ścianą bezpiecznie
+        self.assertEqual(self.zycia(), [7, 12])  # za ścianą bezpiecznie
         self.assertLess(a.odrzut, 0)
 
     def test_platforma_oslania(self):
@@ -129,27 +129,27 @@ class TestRakiety(Baza):
         self.postaw(b, 500)
         self.postaw(a, 100, 540)
         self.strzel(a)  # rakieta leci nad półką i wybucha daleko za celem
-        self.assertEqual(b.zycie, 100)
+        self.assertEqual(b.zycie, 12)
         rakieta = modul.Pocisk(500, 500, 1, 0, 0.0, BAZOOKA)  # wybuch tuż nad półką
         self.b.pociski.append(rakieta)
         self.kroki(1)
-        self.assertEqual(b.zycie, 100)
+        self.assertEqual(b.zycie, 12)
 
     def test_przelatuje_nad_kucajacym_a_kucanie_nie_chroni_przed_wybuchem(self):
         a, b = self.tylko(100, 500)
         b.ustaw_kucanie(True, [])
         wybuch, = self.wybuchy(self.strzel(a))
         self.assertGreater(wybuch.x, 900)
-        self.assertEqual(b.zycie, 100)
+        self.assertEqual(b.zycie, 12)
         self.b.pociski.append(modul.Pocisk(500, 578, 1, 0, 0.0, BAZOOKA))
         self.kroki(1)
-        self.assertEqual(b.zycie, 60)
+        self.assertEqual(b.zycie, 7)
 
     def test_przez_krawedz_i_tylko_raz(self):
         a, b = self.tylko(600, 8)
         self.b.pociski.append(modul.Pocisk(1270, 590, 1, 0, 0.0, BAZOOKA))
         zdarzenia = self.kroki(1)
-        self.assertEqual(b.zycie, 60)
+        self.assertEqual(b.zycie, 7)
         self.assertEqual([z.cel for z in zdarzenia if z.typ == "trafienie"], [1])
         self.assertGreater(b.odrzut, 0)  # od wybuchu, przez krawędź w prawo
 
@@ -157,8 +157,8 @@ class TestRakiety(Baza):
         a, b, c, d = self.tylko(100, 500, 540, 460)
         self.b.pociski.append(modul.Pocisk(505, 590, 1, 0, 0.0, BAZOOKA))
         self.kroki(1)
-        self.assertEqual(a.zycie, 100)
-        self.assertTrue(all(g.zycie == 60 for g in (b, c, d)), self.zycia())
+        self.assertEqual(a.zycie, 12)
+        self.assertTrue(all(g.zycie == 7 for g in (b, c, d)), self.zycia())
 
 
 class TestWGrze(unittest.TestCase):
@@ -190,7 +190,7 @@ class TestWGrze(unittest.TestCase):
             self.gra.rysuj()
 
     def test_samobojstwo_daje_wygrana_przeciwnikowi(self):
-        self.a.cialo.midbottom, self.a.zycie = (600, 620), 40
+        self.a.cialo.midbottom, self.a.zycie = (600, 620), 5
         self.b.cialo.midbottom = (100, 620)
         self.wybuch(620)
         self.assertEqual(self.a.zycie, 0)
@@ -200,12 +200,12 @@ class TestWGrze(unittest.TestCase):
             self.gra.rysuj()
 
     def test_obaj_naraz_to_remis(self):
-        self.a.cialo.midbottom, self.a.zycie = (590, 620), 40
-        self.b.cialo.midbottom, self.b.zycie = (640, 620), 40
+        self.a.cialo.midbottom, self.a.zycie = (590, 620), 5
+        self.b.cialo.midbottom, self.b.zycie = (640, 620), 5
         self.wybuch(615)
         self.assertEqual((self.a.zycie, self.b.zycie, self.gra.koniec), (0, 0, "Remis!"))
         self.assertEqual(self.gra.menu.mecz.wynik, [0, 0])
-        self.assertEqual(MAKS_ZYCIE, 100)
+        self.assertEqual(MAKS_ZYCIE, 12)
 
 
 if __name__ == "__main__":

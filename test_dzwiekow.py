@@ -234,7 +234,7 @@ class TestDzwiekowWGrze(unittest.TestCase):
 
     def test_wygrana_i_nowa_runda(self):
         self.zbliz()
-        self.b.zycie = 10
+        self.b.zycie = 1
         self.zagrane()
         self.klawisz(pygame.K_c)
         self.kroki(350)

@@ -132,13 +132,13 @@ class TestZasad(Baza):
                 a = gra.gracze[0]
                 a.uderz()
                 gra.krok()
-                self.assertEqual([g.zycie for g in gra.gracze[1:]], [90] * (graczy - 1))
+                self.assertEqual([g.zycie for g in gra.gracze[1:]], [11] * (graczy - 1))
                 gra.nowa_runda()
                 self.obok_siebie(gra)
                 gra.bronie.trzymane[0] = Trzymana(MIECZ, RODZAJE[MIECZ].uzycia)
                 a.uderz()
                 self.kroki(gra, 60)
-                self.assertEqual([g.zycie for g in gra.gracze[1:]], [80] * (graczy - 1))
+                self.assertEqual([g.zycie for g in gra.gracze[1:]], [10] * (graczy - 1))
                 self.assertEqual(a.zycie, MAKS_ZYCIE)
 
 

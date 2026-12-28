@@ -395,7 +395,7 @@ class Gra:
             return
         self.efekty.krok()
         self.paski = [
-            max(g.zycie, p - 60 * KROK) for g, p in zip(self.gracze, self.paski)
+            max(g.zycie, p - 0.6 * MAKS_ZYCIE * KROK) for g, p in zip(self.gracze, self.paski)
         ]
         if self.koniec:
             self.do_nowej_rundy -= KROK

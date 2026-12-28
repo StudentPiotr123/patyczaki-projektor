@@ -462,7 +462,7 @@ class Animator:
         self.p_vy = 0.0
         self.p_ziemia = True
         self.p_od_ciosu = g.od_ciosu if g else 1.0
-        self.p_zycie = g.zycie if g else 100
+        self.p_zycie = g.zycie if g else 0
         self.baza = self.p_baza = g.cialo.midbottom if g else (0, 0)
         self.stawy = szkielet(self.wynik, bok=zwrot)
         self.p_stawy = self.stawy

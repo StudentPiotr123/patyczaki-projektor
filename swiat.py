@@ -25,8 +25,8 @@ ZAPAS_SKOKU = 0.1  # skok wciśnięty chwilę za wcześnie lub za późno też d
 WYBICIE_OD_SCIANY = 520  # poziome odepchnięcie przy skoku od boku przeszkody
 ZASIEG_SCIANY = 3  # jak blisko boku trzeba być, żeby się od niego wybić
 
-MAKS_ZYCIE = 100
-OBRAZENIA = 10
+MAKS_ZYCIE = 12  # punkty życia
+OBRAZENIA = 1  # tyle punktów zabiera cios pięścią
 ZASIEG_CIOSU = 30  # jak daleko przed patyczaka sięga pięść
 CZAS_CIOSU = 0.15  # jak długo widać wyciągniętą rękę
 PRZERWA_CIOSU = 0.4  # odstęp między ciosami

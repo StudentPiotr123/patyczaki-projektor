@@ -249,7 +249,7 @@ class TestBroniBialej(Podstawa):
 
     def test_zuzycie_po_trafieniach_a_nie_po_pudlach(self):
         a, b = self.gracze[:2]
-        for rodzaj, trafien in ((WLOCZNIA, 4), (MIECZ, 5)):
+        for rodzaj, trafien in ((WLOCZNIA, 3), (MIECZ, 4)):
             with self.subTest(rodzaj=rodzaj):
                 self.daj(a, rodzaj)
                 self.postaw(b, 700)
@@ -264,7 +264,9 @@ class TestBroniBialej(Podstawa):
                     zdarzenia += self.atak(a)
                 self.assertIsNone(self.b.bron(a))
                 self.assertEqual(self.typy(zdarzenia).count("trafienie"), trafien)
-                self.assertEqual(self.typy(zdarzenia)[-1], "zuzycie")
+                # Nowa broń może w tym czasie spaść na planszę; to nie dotyczy ataku.
+                ataku = [t for t in self.typy(zdarzenia) if t not in ("pojawienie", "ladowanie")]
+                self.assertEqual(ataku[-1], "zuzycie")
                 self.assertEqual(self.typy(zdarzenia).count("zuzycie"), 1)
 
     def test_jeden_atak_trafia_kazdego_raz(self):
@@ -273,8 +275,8 @@ class TestBroniBialej(Podstawa):
         self.postaw(b, 140)
         self.postaw(c, 160)
         self.atak(a)
-        self.assertEqual((b.zycie, c.zycie), (80, 80))
-        self.assertEqual(self.b.bron(a).zostalo, 2)
+        self.assertEqual((b.zycie, c.zycie), (10, 10))
+        self.assertEqual(self.b.bron(a).zostalo, 1)
 
     def test_kucanie(self):
         a, b = self.gracze[:2]
@@ -299,13 +301,13 @@ class TestBroniBialej(Podstawa):
         self.postaw(a, SZEROKOSC - 20)
         self.postaw(b, 40)
         self.atak(a)
-        self.assertEqual(b.zycie, 80)
+        self.assertEqual(b.zycie, 10)
 
     def test_jednoczesne_trafienia(self):
         a, b = self.gracze[:2]
         for g in (a, b):
             self.daj(g, MIECZ)
-            g.zycie = 10
+            g.zycie = 1
             g.uderz()
         self.postaw(b, 150)
         b.zwrot = -1
@@ -367,7 +369,7 @@ class TestPistoletu(Podstawa):
         a, b, c = self.gracze[:3]
         self.daj(a, PISTOLET)
         self.atak(a)
-        self.assertEqual((b.zycie, c.zycie), (80, 100))
+        self.assertEqual((b.zycie, c.zycie), (11, 12))
         self.assertGreater(b.odrzut, 0)
         self.assertEqual(self.b.pociski, [])
 
@@ -376,11 +378,11 @@ class TestPistoletu(Podstawa):
         self.daj(a, PISTOLET)
         self.postaw(b, 128)
         self.atak(a)
-        self.assertEqual(b.zycie, 80)
+        self.assertEqual(b.zycie, 11)
         self.mapa = [PODLOGA, pygame.Rect(114, 400, 20, 220)]
         self.postaw(b, 150)
         self.atak(a)
-        self.assertEqual(b.zycie, 80)
+        self.assertEqual(b.zycie, 11)
 
     def test_platformy_zatrzymuja(self):
         a, b = self.gracze[:2]
@@ -394,13 +396,13 @@ class TestPistoletu(Podstawa):
                 self.mapa = [PODLOGA, sciana]
                 self.daj(a, PISTOLET)
                 self.assertIn("odprysk", self.typy(self.atak(a)))
-                self.assertEqual(b.zycie, 100)
+                self.assertEqual(b.zycie, 12)
 
     def test_przelatuje_nad_niska_przeszkoda(self):
         self.mapa = [PODLOGA, pygame.Rect(200, 600, 40, 20)]
         self.daj(self.gracze[0], PISTOLET)
         self.atak(self.gracze[0])
-        self.assertEqual(self.gracze[1].zycie, 80)
+        self.assertEqual(self.gracze[1].zycie, 11)
 
     def test_nic_nie_przeskakuje_przy_zadnym_ustawieniu(self):
         """Najcieńsza ściana i najwęższy cel w każdym położeniu względem kroków pocisku."""
@@ -411,20 +413,20 @@ class TestPistoletu(Podstawa):
                 a.zwrot = zwrot
                 self.daj(a, PISTOLET)
                 self.postaw(b, 600 + zwrot * (200 + i * 0.5))
-                b.zycie = 100
+                b.zycie = 12
                 self.mapa = [PODLOGA]
                 self.b.pociski.clear()
                 a.od_ciosu = 1.0
                 a.uderz()
                 self.kroki(40, [a, b])
-                self.assertEqual(b.zycie, 80)
+                self.assertEqual(b.zycie, 11)
                 self.b.trzymane.clear()
                 self.daj(a, PISTOLET)
                 self.mapa = [PODLOGA, pygame.Rect(600 + zwrot * (100 + i), 500, 20, 120)]
                 a.od_ciosu = 1.0
                 a.uderz()
                 self.kroki(40, [a, b])
-                self.assertEqual(b.zycie, 80)
+                self.assertEqual(b.zycie, 11)
                 self.b.trzymane.clear()
 
     def test_kucanie_unika_strzalu_stojacego(self):
@@ -434,12 +436,12 @@ class TestPistoletu(Podstawa):
         self.kroki(1)
         a.uderz()
         self.kroki(40, [a, b])
-        self.assertEqual(b.zycie, 100)
+        self.assertEqual(b.zycie, 12)
         a.ustaw_kucanie(True, [])
         a.od_ciosu = 1.0
         a.uderz()
         self.kroki(60, [a, b])
-        self.assertEqual(b.zycie, 80)
+        self.assertEqual(b.zycie, 11)
 
     def test_przez_krawedz_i_znika(self):
         a, b = self.gracze[:2]
@@ -448,7 +450,7 @@ class TestPistoletu(Podstawa):
         self.postaw(b, 100)
         a.uderz()
         self.kroki(40, [a, b])
-        self.assertEqual(b.zycie, 80)
+        self.assertEqual(b.zycie, 11)
         # Bez celu pocisk znika przed pełnym okrążeniem i nie trafia strzelca.
         a.od_ciosu = 1.0
         a.uderz()
@@ -456,7 +458,7 @@ class TestPistoletu(Podstawa):
         self.assertEqual(len(self.b.pociski), 1)
         self.kroki(int(modul.ZASIEG_POCISKU / modul.PREDKOSC_POCISKU / KROK), [a])
         self.assertEqual(self.b.pociski, [])
-        self.assertEqual(a.zycie, 100)
+        self.assertEqual(a.zycie, 12)
 
     def test_przy_gornej_krawedzi(self):
         a, b = self.gracze[:2]
@@ -465,14 +467,14 @@ class TestPistoletu(Podstawa):
         self.daj(a, PISTOLET)
         a.uderz()
         self.kroki(30, [a, b])
-        self.assertEqual(b.zycie, 80)
+        self.assertEqual(b.zycie, 11)
 
     def test_martwi_nie_zatrzymuja_pociskow(self):
         a, b, c = self.gracze[:3]
         b.zycie = 0
         self.daj(a, PISTOLET)
         self.atak(a)
-        self.assertEqual(c.zycie, 80)
+        self.assertEqual(c.zycie, 11)
 
 
 class TestRundy(Podstawa):
@@ -492,7 +494,7 @@ class TestRundy(Podstawa):
         self.kroki(1)
         for _ in range(400):
             self.assertEqual(self.b.krok(self.gracze, self.mapa, walka=False), [])
-        self.assertTrue(all(g.zycie == 100 for g in self.gracze))
+        self.assertTrue(all(g.zycie == 12 for g in self.gracze))
         self.assertEqual(self.b.pociski, [])
         self.assertEqual(self.b.bron(a).faza()[0], "spoczynek")
 
@@ -526,7 +528,7 @@ class TestRundy(Podstawa):
                     if los.random() < 0.05:
                         g.uderz()
                     g.krok(ruch[i], mapa, los.random() < 0.05)
-                    g.zycie = max(g.zycie, 40)
+                    g.zycie = max(g.zycie, 5)
                 for z in bron.krok(gracze, mapa):
                     typy.add(z.typ)
                     self.assertIn(z.dzwiek, (None, *NAZWY))

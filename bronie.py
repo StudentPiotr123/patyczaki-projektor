@@ -33,7 +33,7 @@ PISTOLET, WLOCZNIA, MIECZ, BAZOOKA = "pistolet", "wlocznia", "miecz", "bazooka"
 STRZELAJACE = (PISTOLET, BAZOOKA)
 
 # Po tylu strzałach (broń palna) albo trafieniach (biała) broń znika.
-UZYCIA_PISTOLETU, UZYCIA_WLOCZNI, UZYCIA_MIECZA, UZYCIA_BAZOOKI = 6, 4, 5, 2
+UZYCIA_PISTOLETU, UZYCIA_WLOCZNI, UZYCIA_MIECZA, UZYCIA_BAZOOKI = 6, 3, 4, 1
 # Jak często spada dana broń w porównaniu z innymi.
 CZESTOSC = {PISTOLET: 2, WLOCZNIA: 2, MIECZ: 2, BAZOOKA: 1}
 
@@ -41,15 +41,15 @@ PREDKOSC_RAKIETY = 450
 ZASIEG_RAKIETY = 900  # na końcu zasięgu wybucha
 ROZMIAR_RAKIETY = 10
 PROMIEN_WYBUCHU = 100
-# (najdalej od środka wybuchu do ciała, obrażenia w ciosach pięścią)
-OBRAZENIA_WYBUCHU = ((35, 4), (70, 3), (PROMIEN_WYBUCHU, 2))
+# (najdalej od środka wybuchu do ciała, punkty życia)
+OBRAZENIA_WYBUCHU = ((35, 5), (70, 3), (PROMIEN_WYBUCHU, 2))
 ODRZUT_WYBUCHU = 650
 PODBICIE_WYBUCHU = 380
 
 MAKS_LEZACYCH = 2  # razem z tymi, które jeszcze spadają
 ODSTEP_POJAWIANIA = (8, 12)  # co ile sekund spada broń: od, do
 PREDKOSC_BRONI = 320  # spadanie, piksele na sekundę
-OBRAZENIA_W_CIOSACH = 2  # trafienie bronią zabiera tyle co tyle ciosów pięścią
+OBRAZENIA_BRONI = {PISTOLET: 1, WLOCZNIA: 2, MIECZ: 2}  # punkty życia; bazooka: wyżej
 
 PREDKOSC_POCISKU = 1100
 ZASIEG_POCISKU = 1200  # potem znika; mniej niż szerokość planszy, więc nie krąży
@@ -442,7 +442,7 @@ class Bronie:
                         przecina(p, g.cialo.center, cialo.center) for p in przeszkody):
                     trzymana.trafieni.add(cel.numer)
                     trzymana.zostalo -= 1
-                    trafienia.append((cel, trzymana.kierunek, OBRAZENIA_W_CIOSACH, None))
+                    trafienia.append((cel, trzymana.kierunek, OBRAZENIA_BRONI[trzymana.rodzaj], None))
                     zdarzenia.append(Zdarzenie(
                         "trafienie", trzymana.rodzaj, cel.cialo.centerx, wysokosc_ataku(g),
                         g.numer, cel.numer, trzymana.kierunek))
@@ -509,7 +509,7 @@ class Bronie:
             self._wybuchnij(pocisk, zywi, trafienia, zdarzenia)
             return
         if trafiony:
-            trafienia.append((trafiony, pocisk.zwrot, OBRAZENIA_W_CIOSACH, None))
+            trafienia.append((trafiony, pocisk.zwrot, OBRAZENIA_BRONI[pocisk.rodzaj], None))
         if najblizej is not None:
             zdarzenia.append(Zdarzenie(
                 "trafienie" if trafiony else "odprysk", PISTOLET, pocisk.x, pocisk.y,

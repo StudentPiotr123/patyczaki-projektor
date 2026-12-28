@@ -6,7 +6,7 @@ Każdy agent czyta ten plik przed pracą i aktualizuje go po pracy. Opisuje stan
 
 ## W skrócie
 
-Wersja 0.14.0 działa: menu, mecze do kilku wygranych rund, zapisywane mapy, platformy (prostokąty, skosy, elipsy) ustawiane myszką i od dwóch do czterech płynnie animowanych patyczaków, które skaczą i walczą pięściami oraz bronią spadającą na planszę, z dźwiękami i muzyką.
+Wersja 0.15.0 działa: menu, mecze do kilku wygranych rund, zapisywane mapy, platformy (prostokąty, skosy, elipsy) ustawiane myszką i od dwóch do czterech płynnie animowanych patyczaków, które skaczą i walczą pięściami oraz bronią spadającą na planszę, z dźwiękami i muzyką.
 
 ## Uruchamianie
 
@@ -23,9 +23,9 @@ Wersja 0.14.0 działa: menu, mecze do kilku wygranych rund, zapisywane mapy, pla
 - Menu: strzałki lub WSAD, Enter lub spacja, Esc wstecz; myszka; kontroler: krzyżak lub gałka, 0 wybiera, 1 cofa.
 - Mecz: wygrywa, kto pierwszy zdobędzie ustaloną liczbę rund (domyślnie 3, w ustawieniach 1 do 9). Remis nie daje punktu.
 - Liczba graczy (2-4, domyślnie 2): wiersz w menu głównym. Każdy walczy z każdym, rundę wygrywa ostatni żywy, remis, gdy ostatni padną razem. Zasada jest w jednym miejscu: `wynik_rundy` w `swiat.py` (propozycja menedżera projektu, można zmienić).
-- Walka: 10 ciosów wygrywa rundę, przez przeszkodę nie da się uderzyć, nowa runda po 3 s. Upadek nie odbiera życia.
-- Bronie: co 8-12 s z góry spada pistolet, włócznia, miecz lub (o połowę rzadziej) bazooka (na planszy leżą najwyżej dwie). Podnosi się przez wejście, używa przyciskiem ciosu; uzbrojony nie podnosi kolejnej. Trafienie zabiera tyle co 2 ciosy. Pistolet ma 6 strzałów, włócznia pęka po 4 trafieniach, miecz po 5; potem wracają pięści. Kucnięcie chroni przed atakiem stojącego. Nowa runda usuwa wszystkie bronie.
-- Bazooka: 2 strzały, wolna rakieta i wolny atak. Rakieta wybucha na platformie, graczu i na końcu zasięgu; wybuch (promień 100 px) zabiera tyle co 4 ciosy blisko środka i 2 na brzegu, rani też strzelca, działa przez krawędzie planszy, a platforma przed nim osłania. Kucnięcie nie chroni przed wybuchem, ale rakieta przelatuje nad kucającym.
+- Walka: każdy ma 12 punktów życia (`MAKS_ZYCIE` w `swiat.py`), cios pięścią zabiera 1; przez przeszkodę nie da się uderzyć, nowa runda po 3 s. Upadek nie odbiera życia.
+- Bronie: co 8-12 s z góry spada pistolet, włócznia, miecz lub (o połowę rzadziej) bazooka (na planszy leżą najwyżej dwie). Podnosi się przez wejście, używa przyciskiem ciosu; uzbrojony nie podnosi kolejnej. Pocisk z pistoletu zabiera 1 punkt życia, włócznia i miecz po 2. Pistolet ma 6 strzałów, włócznia pęka po 3 trafieniach, miecz po 4; potem wracają pięści. Kucnięcie chroni przed atakiem stojącego. Nowa runda usuwa wszystkie bronie.
+- Bazooka: 1 strzał, wolna rakieta i wolny atak. Rakieta wybucha na platformie, graczu i na końcu zasięgu; wybuch (promień 100 px) zabiera 5 punktów życia blisko środka (do 35 px), 3 dalej (do 70 px) i 2 na brzegu, rani też strzelca, działa przez krawędzie planszy, a platforma przed nim osłania. Kucnięcie nie chroni przed wybuchem, ale rakieta przelatuje nad kucającym.
 - Krawędzie planszy są połączone: wyjście z boku, z dołu lub z góry przenosi na przeciwną stronę.
 - Wybicie: skok w powietrzu tuż przy boku przeszkody wyrzuca w górę i od niej. Można tak wielokrotnie, także od tej samej ściany.
 - Tab: ustawianie platform (powrót przez Tab zaczyna nową rundę i zachowuje wynik meczu). M: wyciszenie i przywrócenie dźwięku. F2: zwolnione tempo do oglądania ruchów. F11: pełny ekran. Esc: powrót do menu, rozpoczęty mecz przepada.
