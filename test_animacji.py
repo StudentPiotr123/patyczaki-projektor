@@ -13,13 +13,13 @@ os.environ["SDL_AUDIODRIVER"] = "dummy"
 import pygame
 
 from animacje import (
-    BIEG_CYKL, CIOSY, KONIEC_CIOSU, S_STOPA_L, S_STOPA_P, STOI, Animator, BezwladneCialo,
-    Efekty, poza_biegu, szkielet,
+    BIEG_CYKL, CIOSY, KONIEC_CIOSU, S_GLOWA, S_STOPA_L, S_STOPA_P, STOI, Animator, BezwladneCialo,
+    Efekty, Malarz, poza_biegu, szkielet,
 )
 from bronie import (
     BAZOOKA, MIECZ, PISTOLET, PROMIEN_WYBUCHU, RODZAJE, WLOCZNIA, WYLOT_LUFY, Bronie, Trzymana, obszar_ataku, wysokosc_ataku,
 )
-from bronie_grafika import DLUGOSC
+from rysunki_broni import DLUGOSC, OS_LUFY
 from ksztalty import ELIPSA, Platforma, wypchniecie, zakres_y
 from gra import Gra
 from swiat import SZEROKOSC, WYSOKOSC, Patyczak
@@ -209,7 +209,7 @@ class TestBroni(unittest.TestCase):
         self.assertTrue(self.anim.widac_bron)  # cios jeszcze dolatuje do celu
         self.kroki(10)
         self.assertFalse(self.anim.widac_bron)
-        self.assertTrue(any(c[0] == "odlamek" for c in self.efekty.czastki))
+        self.assertTrue(any(c[0] in ("stal", "drewno") for c in self.efekty.czastki))
         self.kroki(80)
         self.assertIsNone(self.anim.rodzaj_broni)
         self.g.uderz()
@@ -256,6 +256,85 @@ class TestBroni(unittest.TestCase):
             skok = max(math.dist(p, q) for p, q in zip(self.anim.stawy, self.anim.p_stawy))
             self.assertLess(skok, 22, f"{self.anim.stan}, krok {i}")
 
+
+    def test_pistolet_wyrzuca_luske_i_cofa_zamek(self):
+        self.daj(PISTOLET)
+        self.g.uderz()
+        zamek = []
+        for i in range(40):
+            self.krok()
+            zamek.append(Malarz._wyglad(self.anim)[0])
+        self.assertEqual(sum(c[0] == "luska" for c in self.efekty.czastki), 1)
+        self.assertEqual(max(zamek[:6]), 3)
+        self.assertEqual(zamek[-1], 0)
+
+    def test_lufa_jest_tam_gdzie_startuje_pocisk(self):
+        for kuca in (False, True):
+            for zwrot in (1, -1):
+                with self.subTest(kuca=kuca, zwrot=zwrot):
+                    self.setUp()
+                    self.g.zwrot = zwrot
+                    self.daj(PISTOLET)
+                    self.kroki(40, kuca=kuca)
+                    self.g.uderz()
+                    self.krok(kuca=kuca)
+                    x, y = self.anim._punkt_broni(DLUGOSC[PISTOLET], OS_LUFY[PISTOLET])
+                    self.assertAlmostEqual((x - self.g.cialo.centerx) * zwrot, WYLOT_LUFY, delta=6)
+                    self.assertAlmostEqual(y, wysokosc_ataku(self.g), delta=6)
+
+    def test_bazooka_po_strzale_jest_pusta(self):
+        self.daj(BAZOOKA)
+        self.assertEqual(Malarz._wyglad(self.anim)[0], 0)
+        self.g.uderz()
+        self.kroki(20)
+        self.assertEqual(Malarz._wyglad(self.anim)[0], 1)
+        self.kroki(150)
+        self.assertEqual(Malarz._wyglad(self.anim)[0], 0)  # druga rakieta załadowana
+
+    def test_rysowanie_nie_ucina_postaci_ani_broni(self):
+        malarz, ekran = Malarz(), pygame.Surface((SZEROKOSC, WYSOKOSC))
+        for rodzaj in (None, *RODZAJE):
+            for ruch, kuca, skok in ((0, False, False), (-1, False, True), (0, True, False)):
+                with self.subTest(rodzaj=rodzaj, ruch=ruch, kuca=kuca):
+                    self.setUp()
+                    if rodzaj:
+                        self.daj(rodzaj)
+                    if skok:
+                        self.g.skocz()
+                    for i in range(120):
+                        if i % 45 == 5:
+                            self.g.uderz()
+                        self.krok(ruch, kuca=kuca)
+                        if i % 3 == 0:
+                            malarz.rysuj(ekran, self.anim, (60, 190, 255), (0, 0, 0))
+                            narysowane = malarz.plotno.get_bounding_rect()
+                            # Rozmyty brzeg krótszy niż piksel gry może wystawać.
+                            self.assertTrue(
+                                malarz.zajete.inflate(6, 6).contains(narysowane),
+                                (i, malarz.zajete, narysowane))
+
+    def test_twarz_widac_przed_kazda_bronia(self):
+        """Oko i cała głowa są przed bronią w spoczynku i w każdej chwili ataku."""
+        malarz, ekran = Malarz(), pygame.Surface((SZEROKOSC, WYSOKOSC))
+        for rodzaj in RODZAJE:
+            for zwrot in (1, -1):
+                with self.subTest(rodzaj=rodzaj, zwrot=zwrot):
+                    self.setUp()
+                    self.g.zwrot = zwrot
+                    self.g.kolor = (60, 190, 255)
+                    self.daj(rodzaj)
+                    self.g.uderz()
+                    for i in range(60):
+                        self.krok()
+                        if i % 5:
+                            continue
+                        ekran.fill("black")
+                        malarz.rysuj(ekran, self.anim, self.g.kolor, (0, 0, 0))
+                        gx, gy = self.anim.stawy[S_GLOWA]
+                        x, y = self.anim.baza[0] + gx, self.anim.baza[1] + gy
+                        for dx, dy in ((-5 * zwrot, 0), (0, 5), (0, -6)):
+                            r, g, b = ekran.get_at((round(x + dx), round(y + dy)))[:3]
+                            self.assertTrue(b > 150 and r < 110 or r + g + b < 200, (i, r, g, b))
 
     def test_bazooka_strzela_z_konca_lufy_i_odrzuca(self):
         for kuca in (False, True):
@@ -335,7 +414,7 @@ class TestWybuchu(unittest.TestCase):
 
     def test_fala_konczy_sie_na_promieniu_razenia(self):
         self.efekty.wybuch(600, 300, 100)
-        self.efekty.wybuchy[0].iskry = self.efekty.wybuchy[0].odlamki = []
+        self.efekty.wybuchy[0].odlamki = []
         for i in range(60):
             self.efekty.krok()
             self.rysuj()

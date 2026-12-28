@@ -10,8 +10,10 @@ import pygame
 
 from bronie import BAZOOKA, RODZAJE, Bronie, Lezaca, Pocisk
 from bronie_grafika import (
-    DLUGOSC, KSZTALTY, SIEGA, SRODEK, rysuj_lezace, rysuj_licznik, rysuj_pociski,
+    SIEGA, SRODEK, WARIANTY, ZNACZNIK, _klatki_wybuchu, _obrocona, _wzor, przygotuj, rysuj_bron,
+    rysuj_lezace, rysuj_licznik, rysuj_pociski,
 )
+from rysunki_broni import DLUGOSC, RAMA_PISTOLETU, RYSUNKI, ZAMEK_PISTOLETU
 from swiat import SZEROKOSC, WYSOKOSC
 
 
@@ -25,28 +27,58 @@ class TestGrafikiBroni(unittest.TestCase):
         wycinek = self.ekran.subsurface((x, y, w, h))
         return pygame.mask.from_threshold(wycinek, (0, 0, 0), (1, 1, 1, 255)).count() * -1 + w * h
 
-    def jasnosc(self):
-        return max(sum(self.ekran.get_at((x, y))[:3])
-                   for x in range(360, 440, 2) for y in range(440, 500, 2))
+    def zielone(self):
+        """Ile punktów ma odcień znacznika podnoszenia."""
+        r, g, b = ZNACZNIK
+        return sum(
+            kolor[1] > 100 and abs(kolor[0] * g - kolor[1] * r) < 700
+            and abs(kolor[2] * g - kolor[1] * b) < 700
+            for kolor in (self.ekran.get_at((x, y)) for x in range(360, 440) for y in range(420, 505)))
 
     def test_kazda_bron_ma_ksztalt_i_wymiary(self):
         for rodzaj in RODZAJE:
-            self.assertEqual(
-                max(x for _, punkty in KSZTALTY[rodzaj] for x, _ in punkty), DLUGOSC[rodzaj])
+            czesci = RYSUNKI.get(rodzaj) or RAMA_PISTOLETU + ZAMEK_PISTOLETU
+            self.assertAlmostEqual(
+                max(x for c in czesci for x, _ in c.punkty), DLUGOSC[rodzaj], delta=0.1)
             self.assertIn(rodzaj, SRODEK)
             self.assertGreater(SIEGA[rodzaj], DLUGOSC[rodzaj])
 
     def test_spadajaca_wyglada_inaczej_niz_gotowa(self):
         for rodzaj in RODZAJE:
-            with self.subTest(rodzaj):
-                obrazy = []
-                for cel in (500, 600):
+            for cel, gotowa in ((500, True), (600, False)):
+                with self.subTest(rodzaj=rodzaj, gotowa=gotowa):
                     self.ekran.fill("black")
                     self.bronie.lezace = [Lezaca(rodzaj, 400, 500, cel)]
                     rysuj_lezace(self.ekran, self.bronie, 0.4)
-                    obrazy.append((pygame.image.tobytes(self.ekran, "RGB"), self.jasnosc()))
-                self.assertNotEqual(obrazy[0][0], obrazy[1][0])
-                self.assertGreater(obrazy[0][1], obrazy[1][1])
+                    self.assertGreater(self.zajete(360, 430, 80, 70), 300)
+                    self.assertEqual(self.zielone() > 20, gotowa)
+
+    def test_rozciagnieta_bron_ma_czubek_w_tym_samym_miejscu(self):
+        for zwrot in (1, -1):
+            konce = []
+            for ile in (1.0, 1.17):
+                self.ekran.fill("black")
+                rysuj_bron(self.ekran, "wlocznia", (640, 300), 0, 3, zwrot, 0, ile)
+                ramka = pygame.mask.from_threshold(
+                    self.ekran, (0, 0, 0), (1, 1, 1, 255))
+                ramka.invert()
+                r = ramka.get_bounding_rects()[0]
+                konce.append((r.right, r.width) if zwrot > 0 else (r.left, r.width))
+            self.assertAlmostEqual(konce[0][0], konce[1][0], delta=4)
+            self.assertGreater(konce[1][1], konce[0][1] + 20)
+
+    def test_po_przygotowaniu_walka_niczego_nie_rysuje_od_zera(self):
+        przygotuj()
+        przed = [f.cache_info().misses for f in (_wzor, _klatki_wybuchu, _obrocona)]
+        for rodzaj in RODZAJE:
+            for wariant in range(WARIANTY.get(rodzaj, 1)):
+                rysuj_bron(self.ekran, rodzaj, (300, 300), 0.3, wariant=wariant)
+            self.bronie.lezace = [Lezaca(rodzaj, 400, 500, cel) for cel in (500, 600)]
+            for i in range(20):
+                rysuj_lezace(self.ekran, self.bronie, i / 7)
+        _klatki_wybuchu(100)
+        po = [f.cache_info().misses for f in (_wzor, _klatki_wybuchu, _obrocona)]
+        self.assertEqual(przed, po)
 
     def test_lezaca_przy_krawedzi_widac_po_obu_stronach(self):
         self.bronie.lezace = [Lezaca("wlocznia", SZEROKOSC - 4, 500, 500)]
@@ -63,7 +95,7 @@ class TestGrafikiBroni(unittest.TestCase):
     def test_swiezy_pocisk_nie_ma_sladu_za_lufa(self):
         self.bronie.pociski = [Pocisk(436, 300, 1, 0, 1200 - 36)]
         rysuj_pociski(self.ekran, self.bronie)
-        self.assertEqual(self.zajete(380, 290, 50, 20), 0)
+        self.assertEqual(self.zajete(370, 290, 50, 20), 0)
 
     def test_rakieta_jest_wieksza_od_pocisku_i_przechodzi_przez_krawedz(self):
         wielkosc = []

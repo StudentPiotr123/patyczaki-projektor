@@ -9,6 +9,15 @@ Wzór wpisu:
 
 ---
 
+## 0.14.0 (2026-12-28)
+- Nowy, kreskówkowy wygląd wszystkich broni w ręce, na planszy i na spadochronie: gruby kontur, jasna obwódka, większe kształty. Tak samo narysowane są pocisk, rakieta, błysk, odłamki i smuga miecza.
+- Głowa patyczaka jest zawsze przed bronią, więc widać twarz.
+- Pistolet: cofa się zamek, wypada łuska, jest mocny odrzut i obłoczek dymu. Miecz: większy zamach i rysowany sierp. Włócznia: cofnięcie, sprężyste pchnięcie i powrót. Bazooka: ciężki odrzut, ogień i dym z tyłu rury, a po strzale widać, że rura jest pusta.
+- Wybuch ma rysowane fazy: błysk, kula ognia, kłęby dymu. Fala nadal pokazuje prawdziwy promień rażenia.
+- Podniesiona broń wyskakuje w dłoni jak na sprężynie, a upuszczona kurczy się zamiast gasnąć.
+- Obrazki broni powstają raz przy starcie gry (ok. 1 s), żeby nic nie przycinało się w walce. Patyczaki rysują się szybciej.
+- Zasady, zasięgi i obrażenia bez zmian.
+
 ## 0.13.0 (2026-12-25)
 - Dodano bazookę: wolną rakietę z wybuchem, który rani obszarowo (także strzelca), odrzuca i ma własną animację oraz dźwięki wystrzału i wybuchu.
 - Miecz pęka teraz po 5 trafieniach zamiast 10, a włócznia po 4 zamiast 8.

@@ -2,16 +2,16 @@
 
 Każdy agent czyta ten plik przed pracą i aktualizuje go po pracy. Opisuje stan na teraz: nieaktualne informacje popraw lub usuń. Historia zmian kodu jest w `wersja.md`, a założenia gry w `CLAUDE.md`.
 
-**Ostatnia aktualizacja:** 2026-12-25
+**Ostatnia aktualizacja:** 2026-12-28
 
 ## W skrócie
 
-Wersja 0.13.0 działa: menu, mecze do kilku wygranych rund, zapisywane mapy, platformy (prostokąty, skosy, elipsy) ustawiane myszką i od dwóch do czterech płynnie animowanych patyczaków, które skaczą i walczą pięściami oraz bronią spadającą na planszę, z dźwiękami i muzyką.
+Wersja 0.14.0 działa: menu, mecze do kilku wygranych rund, zapisywane mapy, platformy (prostokąty, skosy, elipsy) ustawiane myszką i od dwóch do czterech płynnie animowanych patyczaków, które skaczą i walczą pięściami oraz bronią spadającą na planszę, z dźwiękami i muzyką.
 
 ## Uruchamianie
 
 - Gra: dwuklik w `graj.bat` albo `.\.venv\Scripts\python.exe gra.py`.
-- Testy: `.\.venv\Scripts\python.exe -m unittest` (220 testów, wszystkie przeszły 2026-12-25). Szybciej: każdy moduł `test_...` osobno i równolegle.
+- Testy: `.\.venv\Scripts\python.exe -m unittest` (227 testów, wszystkie przeszły 2026-12-28). Szybciej: każdy moduł `test_...` osobno i równolegle.
 - Samo menu do obejrzenia: `.\.venv\Scripts\python.exe menu.py`.
 
 ## Sterowanie
@@ -44,7 +44,8 @@ Wersja 0.13.0 działa: menu, mecze do kilku wygranych rund, zapisywane mapy, pla
 - `bronie.py`: zasady broni bez rysowania; opis interfejsu i wszystkie liczby są na górze pliku. `gra.py` woła `krok()` po ruchu graczy, a przed `rozstrzygnij_ciosy`, i bierze dźwięki oraz trafienia ze zwróconych zdarzeń.
 - Miejsca lądowania broni liczą się w `Bronie.nowa_runda(gracze, platformy)`, przed walką, i są pamiętane dla tej samej mapy i startów (do 0,1 s liczenia).
 - Broń ląduje tylko tam, gdzie gracze mogą dojść (`osiagalne` w `bronie.py`, przybliżenie ruchu z `swiat.py`). Po zmianie wysokości skoku popraw też `WYSOKOSC_SKOKU` w `bronie.py`.
-- `bronie_grafika.py`: kształty broni (`KSZTALTY`), broń na planszy, pociski i licznik użyć. Broń w ręce rysują `Animator` i `Malarz` na podstawie `anim.bron`; trzymanie i ruchy są w `animacje.py` (`TRZYMANIE`, `ruch_broni`). Zasięg na obrazie liczy się ze stałych w `bronie.py`. Bazooka leży na ramieniu; wybuch to klasa `Wybuch` w `animacje.py`, a animator rozpoznaje trafienie wybuchem po `efekty.niedawny_wybuch` i odrzucie powyżej 400 (`ODRZUT_WYBUCHU` musi zostać większy).
+- `rysunki_broni.py`: same kształty broni, pocisków, wybuchu i spadochronu w stylu z `styl_grafiki.md` (listy części w pikselach gry) oraz ich rysowanie z konturem. Tu zmienia się wygląd.
+- `bronie_grafika.py`: gotowe obrazki zrobione raz z tych kształtów (`przygotuj()` przy starcie gry, ok. 1 s), broń na planszy, pociski, kłęby dymu, klatki wybuchu i licznik użyć. Rysowanie z konturem jest drogie: nowy obrazek dodaj do `przygotuj()`, żeby nie powstawał w walce. Broń w ręce rysują `Animator` i `Malarz` na podstawie `anim.bron`; trzymanie i ruchy są w `animacje.py` (`TRZYMANIE`, `ruch_broni`). Zasięg na obrazie liczy się ze stałych w `bronie.py`. Zamek pistoletu, pustą rurę i rozciągnięcie wybiera `Malarz._wyglad`. Bazooka leży na ramieniu; wybuch to klasa `Wybuch` w `animacje.py`, a animator rozpoznaje trafienie wybuchem po `efekty.niedawny_wybuch` i odrzucie powyżej 400 (`ODRZUT_WYBUCHU` musi zostać większy).
 - Spadająca broń wisi na spadochronie i jest ciemna, gotowa do podniesienia jest jasna z zielonym znacznikiem. Kreski nad głową to pozostałe użycia. Broń, która wypadła z ręki, to tylko efekt; nie da się jej podnieść.
 - `animacje.py`: szkielet, pozy, ciosy, bezwładne ciało i efekty. Tylko obserwuje patyczaki, nie zmienia zasad. Pozy i ciosy to tabele liczb na górze pliku (`CIOSY`, `GARDA`, `BIEG_STOPA`).
 - `dzwieki.py`: dźwięki i muzyka, wszystko generowane kodem (bez licencji z zewnątrz). Gotowe pliki są w folderze `dzwieki/`; po zmianie brzmienia uruchom `dzwieki.py --generuj`. Samo `dzwieki.py` odtwarza wszystko po kolei. Bez karty dźwiękowej gra działa po cichu.
@@ -76,7 +77,6 @@ Wersja 0.13.0 działa: menu, mecze do kilku wygranych rund, zapisywane mapy, pla
 
 ## Do zrobienia
 
-- Przerysować wszystkie bronie i ich animacje w stylu z `styl_grafiki.md` (decyzja autora z 2026-12-28, jeszcze nie zaczęte).
 - Sprawdzić grę z prawdziwym kontrolerem i projektorem (jeszcze nie sprawdzone, także numer przycisku ciosu).
 - Do decyzji autora: na zupełnie pustej mapie runda może się nie skończyć, bo po pierwszym trafieniu gracze spadają równie szybko na różnych wysokościach i nie mogą się już dosięgnąć. Pomaga Tab albo Esc.
 - Zagrać w dwie osoby i dopasować siłę, zasięg i tempo ciosów (stałe na górze `swiat.py`).
@@ -85,5 +85,5 @@ Wersja 0.13.0 działa: menu, mecze do kilku wygranych rund, zapisywane mapy, pla
 - Sprawdzić na żywo ustawianie i chodzenie po skosach i elipsach (dotąd testy i scenariusz z wysyłanymi zdarzeniami).
 - Sprawdzić z prawdziwym kontrolerem menu i powrót do niego przyciskiem 7 (nie każdy pad ma tam Start).
 - Ocenić w prawdziwej walce wyważenie broni (liczby na górze `bronie.py`), jej wygląd i dźwięki.
-- Zagrać w 3-4 osoby na żywo (dotąd testy i automatyczna walka w oknie: ok. 115 klatek/s przy 4 graczach).
+- Zagrać w 3-4 osoby na żywo (dotąd testy i automatyczna walka w oknie: ok. 95 klatek/s przy 4 graczach i wielu wybuchach, tyle samo co 0.13.0 w tej samej próbie).
 - Dodać link do inspiracji w `CLAUDE.md`.

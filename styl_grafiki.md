@@ -11,6 +11,7 @@ Wytyczne autora gry (2026-12-28). Obowiązują przy każdej broni, obecnej i now
 - Broń w ręce ma być o ok. jedną trzecią większa niż w 0.13.0. Zasięg trafienia bez zmian.
 - Patyczaki zostają takie jak są, bez grubego konturu.
 - Najpierw obrazek ze wszystkimi broniami do akceptacji autora, dopiero potem animacje i zmiana w grze.
+- Autor zaakceptował wersję 2 obrazka (`wzory/propozycja_broni_2.png`, przekazał menedżer): mniejsza włócznia, dłuższy i smuklejszy pistolet, twarz niezasłonięta bronią. Ten wygląd jest w grze od 0.14.0, w `rysunki_broni.py`.
 
 ## Cechy stylu ze wzoru
 

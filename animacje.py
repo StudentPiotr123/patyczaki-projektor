@@ -7,7 +7,6 @@ w prawo, od punktu między stopami; oś y rośnie w dół.
 
 import math
 import random
-from functools import lru_cache
 
 import pygame
 
@@ -15,8 +14,14 @@ from bronie import (
     BAZOOKA, MIECZ, PISTOLET, RODZAJE, STRZELAJACE, WLOCZNIA, WYSOKOSC_ATAKU,
     WYSOKOSC_ATAKU_KUCAJAC,
 )
-from bronie_grafika import DLUGOSC, OS_LUFY, SIEGA, rysuj_bron, rysuj_licznik, wklej_bron
+from bronie_grafika import (
+    JASNOSC_UPUSZCZONEJ, SIEGA, rysuj_blysk, rysuj_bron, rysuj_kawalek, rysuj_kleby,
+    rysuj_licznik, rysuj_wybuch, wklej_bron,
+)
 from ksztalty import koliduje, obwiednia, wypchniecie, zakres_y, zwykly
+from rysunki_broni import (
+    CZAS_WYBUCHU, DLUGOSC, KREM, OS_LUFY, rysuj_czesci, smuga_miecza, sprezyscie,
+)
 from swiat import KROK, PREDKOSC, PREDKOSC_SKOKU, SZEROKOSC, WYSOKOSC, PRZESUNIECIA
 
 TAU = 2 * math.pi
@@ -257,21 +262,22 @@ TRZYMANIE = {
         "kuca": (13, 3, -0.3), "wygrana": (9, -18, -1.45),
     },
     PISTOLET: {
-        "stoi": (17, 3, 0.1), "bieg": (15, 3, -0.15), "powietrze": (19, 0, 0.0),
-        "kuca": (15, 0, -0.05), "wygrana": (7, -22, -1.5),
+        "stoi": (12, 3, 0.08), "bieg": (10, 4, -0.15), "powietrze": (13, 1, 0.0),
+        "kuca": (10, 0, -0.05), "wygrana": (7, -22, -1.5),
     },
     # Rura leży na ramieniu, druga dłoń podpiera ją z przodu.
     BAZOOKA: {
-        "stoi": (8, 6, -0.12), "bieg": (7, 7, -0.2), "powietrze": (9, 5, -0.25),
-        "kuca": (8, 5, -0.08), "wygrana": (8, -12, -1.1),
+        "stoi": (8, 9, -0.1), "bieg": (7, 10, -0.18), "powietrze": (9, 8, -0.22),
+        "kuca": (8, 4, -0.06), "wygrana": (8, -12, -1.1),
     },
 }
 CHWYT_WLOCZNI = 12  # druga dłoń trzyma drzewce tyle za pierwszą
 WYPAD = poza((4, -22), 0.32, -0.2, (0, 0), (-9, 8), (17, 0), (-13, 0))
 STRZAL = poza((-1, -23.5), 0.05, 0, (0, 0), (0, 0), (12, 0), (-12, 0))
-ODRZUT_BAZOOKI = poza((-9, -21), -0.38, 0.1, (0, 0), (0, 0), (14, 0), (-19, 0))
+ODRZUT_BAZOOKI = poza((-12, -20), -0.45, 0.15, (0, 0), (0, 0), (13, -1), (-22, 0))
 PRZELADOWANIE = 0.7  # po takim czasie od strzału w lufie widać następną rakietę
-TYL_BAZOOKI = -30
+TYL_BAZOOKI = -54
+COFNIECIE_ZAMKA = 0.13  # sekundy od strzału do zamknięcia zamka pistoletu
 DOLOT = 0.035  # tyle po zamachu broń jest już w pełnym zasięgu
 
 
@@ -297,21 +303,29 @@ def ruch_broni(rodzaj, z_dolu, t, spoczynek, zasieg, nisko=False):
     r = RODZAJE[rodzaj]
     zx, zy = zasieg
     koniec = czas_calego_ataku(rodzaj)
+    # Powrót lekko mija pozycję spoczynkową i do niej wraca, jak na sprężynie.
+    sx, sy, sk = spoczynek
     if rodzaj == PISTOLET:
-        klucze = [(0, (zx, zy, 0)), (0.045, (zx - 7, zy - 5, -0.6)),
-                  (0.16, (zx - 2, zy - 1, -0.1)), (koniec, spoczynek)]
+        klucze = [(0, (zx, zy, 0)), (0.05, (zx - 6, zy - 8, -0.8)),
+                  (0.13, (zx - 4, zy - 5, -0.45)), (0.22, (zx + 1, zy + 1, 0.14)),
+                  (0.3, (sx, sy, sk - 0.05)), (koniec, spoczynek)]
     elif rodzaj == BAZOOKA:
-        klucze = [(0, (zx, zy, 0)), (0.06, (zx - 14, zy - 4, -0.42)),
-                  (0.2, (zx - 11, zy - 2, -0.3)), (0.5, (zx - 2, zy + 1, 0.08)),
-                  (koniec, spoczynek)]
+        # W kucki tył rury jest tuż nad podłogą, więc rura idzie wyżej i mniej się zadziera.
+        zadarcie, wyzej = (0.66, 10) if nisko else (1, 0)
+        klucze = [(0, (zx, zy, 0)), (0.07, (zx - 15, zy - 3 - wyzej, -0.5 * zadarcie)),
+                  (0.24, (zx - 13, zy - 1 - wyzej, -0.38 * zadarcie)), (0.55, (zx - 1, zy + 3, 0.12)),
+                  (0.75, (sx, sy + 1, sk - 0.05)), (koniec, spoczynek)]
     elif rodzaj == WLOCZNIA:
-        klucze = [(0, spoczynek), (r.zamach, (-5, zy, 0)), (r.zamach + DOLOT, (zx, zy, 0)),
-                  (r.zamach + r.cios, (zx, zy, 0)), (koniec, spoczynek)]
+        powrot = r.zamach + r.cios
+        klucze = [(0, spoczynek), (r.zamach, (-9, zy, 0)), (r.zamach + DOLOT, (zx, zy, 0)),
+                  (powrot, (zx, zy, 0)), (powrot + 0.2, (sx - 4, sy + 1, sk + 0.1)),
+                  (koniec, spoczynek)]
     else:
         k = -1 if z_dolu else 1
-        klucze = [(0, spoczynek), (r.zamach, (-6, zy - 13 * k, -2.3 * k)),
-                  (r.zamach + DOLOT, (zx, zy, 0)),
-                  (r.zamach + r.cios, (zx - 5, zy + (2 if nisko else 9) * k, (0.3 if nisko else 0.9) * k)), (koniec, spoczynek)]
+        dalej = (zx - 5, zy + (2 if nisko else 9) * k, (0.3 if nisko else 0.95) * k)
+        klucze = [(0, spoczynek), (r.zamach, (-8, zy - 13 * k, -2.35 * k)),
+                  (r.zamach + DOLOT, (zx, zy, 0)), (r.zamach + r.cios, dalej),
+                  (r.zamach + r.cios + 0.16, (sx, sy, sk - 0.15 * k)), (koniec, spoczynek)]
     for (t1, a), (t2, b) in zip(klucze, klucze[1:]):
         if t < t2:
             return mieszaj_pozy(a, b, gladko((t - t1) / (t2 - t1)))
@@ -319,7 +333,7 @@ def ruch_broni(rodzaj, z_dolu, t, spoczynek, zasieg, nisko=False):
 
 
 class Upuszczona:
-    """Broń, która wypadła z ręki: spada, odbija się i ciemnieje. Nie da się jej podnieść."""
+    """Broń, która wypadła z ręki: spada, odbija się i kurczy. Nie da się jej podnieść."""
 
     ZYCIE = 1.3
 
@@ -352,9 +366,9 @@ class Upuszczona:
         self.y %= WYSOKOSC
 
     def rysuj(self, ekran):
-        jasnosc = 0.6 * (1 - self.wiek / self.ZYCIE)
-        if jasnosc > 0.05:
-            wklej_bron(ekran, self.rodzaj, self.x, self.y, self.kat, 1.0, jasnosc)
+        skala = min(1.0, (self.ZYCIE - self.wiek) / 0.25)
+        wklej_bron(ekran, self.rodzaj, self.x, self.y, self.kat, skala, JASNOSC_UPUSZCZONEJ,
+                   wariant=1 if self.rodzaj == BAZOOKA else 0)
 
 
 def szkielet(p, obrot=0.0, srodek=-28.0, bok=1.0):
@@ -461,7 +475,7 @@ class Animator:
         self.z_dolu = False  # cięcia mieczem idą na przemian z góry i z dołu
         self.pekla = False  # zużyta w trakcie ciosu, ruch jeszcze się kończy
         self.widac_bron = False
-        self.wyciagniecie = 1.0  # broń po podniesieniu szybko rośnie w dłoni
+        self.wyciagniecie = 1.0  # broń po podniesieniu wyskakuje w dłoni jak na sprężynie
         self.wysokosc_licznika = 64.0
         self.upuszczona = None
         self.smuga_broni = []
@@ -474,18 +488,32 @@ class Animator:
         return (x + od_uchwytu * math.cos(self.kat_broni) * self.bok,
                 y + od_uchwytu * math.sin(self.kat_broni))
 
-    def _podmuch(self):
-        """Ogień i dym z tyłu bazooki w chwili strzału."""
-        kat, losuj = self.kat_broni, random.uniform
-        c, s = math.cos(kat) * self.bok, math.sin(kat)
-        os_y = OS_LUFY[BAZOOKA]
-        x = self.baza[0] + self.stawy[S_DLON_P][0] + TYL_BAZOOKI * c - os_y * s * self.bok
-        y = self.baza[1] + self.stawy[S_DLON_P][1] + TYL_BAZOOKI * s + os_y * math.cos(kat)
-        strona = -1 if self.bok > 0 else 1
-        for i in range(9):
+    def _punkt_broni(self, wzdluz, w_bok=0.0):
+        """Punkt broni na planszy: wzdłuż lufy od uchwytu i w bok (dodatnie w dół)."""
+        c, s = math.cos(self.kat_broni), math.sin(self.kat_broni)
+        x, y = self.stawy[S_DLON_P]
+        return (self.baza[0] + x + (wzdluz * c - w_bok * s) * self.bok,
+                self.baza[1] + y + wzdluz * s + w_bok * c)
+
+    def _efekty_strzalu(self, vx):
+        """Pistolet: łuska i obłoczek dymu. Bazooka: ogień i dym z tyłu rury."""
+        losuj, os_y = random.uniform, OS_LUFY[self.rodzaj_broni]
+        vx *= 1.4  # w biegu dym i łuska lecą z graczem, żeby nie wpadał na nie twarzą
+        strona = 1 if self.bok > 0 else -1
+        if self.rodzaj_broni == PISTOLET:
+            x, y = self._punkt_broni(DLUGOSC[PISTOLET] + 3, os_y)
+            for i in range(3):
+                self.efekty.dym(
+                    x + strona * (3 * i - 3), y - 7 + losuj(-2, 1), vx + strona * losuj(10, 50),
+                    losuj(-80, -40), losuj(2.5, 4.5), losuj(0.3, 0.45), ogien=False)
+            x, y = self._punkt_broni(6, os_y)
+            self.efekty.luska(x, y, strona, vx)
+            return
+        x, y = self._punkt_broni(TYL_BAZOOKI, os_y)
+        for i in range(10):
             self.efekty.dym(
-                x + strona * 3 * i, y + losuj(-3, 3), strona * losuj(60, 420), losuj(-50, 30),
-                losuj(5, 10), losuj(0.3, 0.6))
+                x - strona * 3 * i, y + losuj(-4, 4), -strona * losuj(60, 430), losuj(-55, 25),
+                losuj(5, 10), losuj(0.35, 0.7))
 
     def _upusc_bron(self, vx, vy):
         if self.rodzaj_broni and self.widac_bron:
@@ -547,7 +575,10 @@ class Animator:
         dlugosc = DLUGOSC[self.rodzaj_broni]
         for i in range(9):
             x, y = self._czubek(dlugosc * (i / 8 * 1.3 - 0.3))
-            self.efekty.odlamek(self.baza[0] + x, self.baza[1] + y, 1 if self.bok > 0 else -1)
+            drewno = i < 3 if self.rodzaj_broni == MIECZ else i < 7
+            self.efekty.odlamek(
+                self.baza[0] + x, self.baza[1] + y, 1 if self.bok > 0 else -1,
+                "drewno" if drewno else "stal")
         self.widac_bron = False
 
     def _z_bronia(self, g, stan, p):
@@ -793,7 +824,7 @@ class Animator:
         self.czas += KROK
         self.od_walki += KROK
         zwrot = self.bron.zwrot(g) if self.bron else g.zwrot
-        self.wyciagniecie = min(1.0, self.wyciagniecie + KROK / 0.12)
+        self.wyciagniecie = min(1.0, self.wyciagniecie + KROK / 0.24)
         self.wysokosc_licznika += (g.cialo.h - self.wysokosc_licznika) * 0.15
         droga, self.p_droga = g.droga - self.p_droga, g.droga
         szybkosc = ogranicz(abs(g.vx) / PREDKOSC, 0, 1)
@@ -881,10 +912,10 @@ class Animator:
         self.bok = bok
         self.kat_broni = nowy[KAT_BRONI] + self.obrot
         self._krok_smugi_broni()
-        if (self.rodzaj_broni == BAZOOKA and self.czas_ataku is not None
+        if (self.rodzaj_broni in STRZELAJACE and self.czas_ataku is not None
                 and self.nr_podmuchu != self.nr_ataku):
             self.nr_podmuchu = self.nr_ataku
-            self._podmuch()
+            self._efekty_strzalu(g.vx)
         if self.cios and self.czas_ciosu < 0.2:
             self.smuga.append(self.stawy[KONIEC_CIOSU[self.cios]])
             self.smuga = self.smuga[-9:]
@@ -1025,62 +1056,26 @@ class BezwladneCialo:
 
 # --- Efekty ----------------------------------------------------------------
 
-# Kolejne barwy ognia: od rozgrzanego środka do gasnącego dymu.
-OGIEN = [
-    (255, 250, 205), (255, 225, 110), (255, 165, 40), (245, 95, 25), (150, 45, 25), (62, 56, 56),
-]
-BARWY_OGNIA = [
-    tuple(round(mieszaj(a, b, j / 6)) for a, b in zip(OGIEN[i], OGIEN[i + 1]))
-    for i in range(len(OGIEN) - 1) for j in range(6)
-]
-
-
-@lru_cache(maxsize=1024)
-def _klab(promien, kolor, krycie):
-    """Gładkie półprzezroczyste koło; te same rozmiary i barwy powtarzają się w wybuchach."""
-    r = 3 * promien
-    duzy = pygame.Surface((2 * r + 6, 2 * r + 6), pygame.SRCALPHA)
-    duzy.fill((*kolor, 0))
-    pygame.draw.circle(duzy, (*kolor, krycie), (r + 3, r + 3), r)
-    return pygame.transform.smoothscale(duzy, (2 * promien + 2, 2 * promien + 2))
-
-
-def rysuj_klab(ekran, x, y, promien, kolor, krycie):
-    # Zaokrąglenia trzymają liczbę różnych obrazków w ryzach, więc rysowanie jest szybkie.
-    promien = round(promien) if promien < 12 else 2 * round(promien / 2)
-    promien, krycie = max(1, promien), 34 * round(krycie / 34)
-    if krycie > 0:
-        ekran.blit(_klab(promien, tuple(kolor), krycie), (x - promien - 1, y - promien - 1))
-
-
 def szybko_potem_wolno(u):
     return 1 - (1 - ogranicz(u, 0, 1)) ** 3
 
 
 class Wybuch:
-    """Kula ognia, fala uderzeniowa, odłamki i dym. Po ZYCIE sekundach nic nie zostaje."""
+    """Rysowana kula ognia przechodząca w dym, fala uderzeniowa i odłamki."""
 
-    ZYCIE = 1.05
+    ZYCIE = CZAS_WYBUCHU
     CZAS_FALI = 0.17  # tyle fala biegnie od środka do granicy rażenia
 
     def __init__(self, x, y, promien):
         self.x, self.y, self.promien = x, y, promien
         self.wiek = 0.0
         losuj = random.uniform
-        # [kąt, odległość, wielkość, opóźnienie]; odległość i wielkość w promieniach
-        self.ogien = [
-            [TAU * i / 13 + losuj(-0.2, 0.2), losuj(0.32, 0.6), losuj(0.2, 0.34), losuj(0, 0.06)]
-            for i in range(13)
-        ] + [[losuj(0, TAU), losuj(0, 0.2), losuj(0.36, 0.44), 0.0] for _ in range(4)]
-        self.dym = [
-            [losuj(0, TAU), losuj(0.15, 0.7), losuj(0.16, 0.3), losuj(0, 0.12)] for _ in range(11)
-        ]
-        # [kąt, prędkość, długość, życie]; lecą głównie w górę i na boki
+        # [kąt, prędkość, życie, kolor]; lecą głównie w górę i na boki
         self.odlamki = [
-            [losuj(-1.15 * math.pi, 0.15 * math.pi), losuj(330, 780), losuj(4, 9), losuj(0.45, 0.95)]
-            for _ in range(16)
+            [losuj(-1.15 * math.pi, 0.15 * math.pi), losuj(330, 780), losuj(0.45, 0.95),
+             random.choice(("ciemny", "pomarancz", "oliwka"))]
+            for _ in range(14)
         ]
-        self.iskry = [[losuj(0, TAU), losuj(500, 1100), losuj(0.14, 0.36)] for _ in range(22)]
         zasieg = 2.6 * promien
         ramka = pygame.Rect(x - zasieg, y - zasieg, 2 * zasieg, 2 * zasieg)
         plansza = pygame.Rect(0, 0, SZEROKOSC, WYSOKOSC)
@@ -1096,57 +1091,28 @@ class Wybuch:
 
     def _rysuj(self, ekran, x, y):
         t, r = self.wiek, self.promien
-        for kat, daleko, wielkosc, opoznienie in self.dym:
-            u = (t - 0.14 - opoznienie) / (self.ZYCIE - 0.14 - 0.12)
-            if 0 < u < 1:
-                d = r * daleko * (0.75 + 0.35 * szybko_potem_wolno(u))
-                rysuj_klab(
-                    ekran, x + d * math.cos(kat), y + d * math.sin(kat) - 46 * u,
-                    r * wielkosc * (0.7 + 0.6 * u), (88, 84, 86),
-                    150 * (1 - u) * min(1, 6 * u),
-                )
-        for kat, daleko, wielkosc, opoznienie in self.ogien:
-            u = (t - opoznienie) / 0.52
-            if not 0 <= u < 1:
-                continue
-            d = r * daleko * szybko_potem_wolno(u * 2.2)
-            rozmiar = r * wielkosc * szybko_potem_wolno(u * 4 + 0.25) * (1 - 0.55 * u * u)
-            # Brzeg stygnie szybciej niż środek.
-            nr = int((u * 1.14 + 0.26 * daleko) * len(BARWY_OGNIA))
-            barwa = BARWY_OGNIA[min(nr, len(BARWY_OGNIA) - 1)]
-            rysuj_klab(
-                ekran, x + d * math.cos(kat), y + d * math.sin(kat) - 22 * u * u,
-                rozmiar, barwa, 238 * min(1, 2.6 * (1 - u)),
-            )
-        if t < 0.07:  # rozgrzany środek, a nie błysk na cały ekran
-            pygame.draw.aacircle(ekran, (255, 252, 225), (x, y), r * (0.2 + 2.6 * t))
-        for kat, v, zycie in self.iskry:
-            if t < zycie:
-                a = v * 0.2 * (1 - math.exp(-5 * t))
-                b = a + 22 * (1 - t / zycie) + 2
-                c, s = math.cos(kat), math.sin(kat)
-                pygame.draw.line(
-                    ekran, (255, 215, 120), (x + a * c, y + a * s), (x + b * c, y + b * s), 2)
-        for kat, v, dlugosc, zycie in self.odlamki:
+        for kat, v, zycie, kolor in self.odlamki:
             if t < zycie:
                 d = v * 0.4 * (1 - math.exp(-2.5 * t))
-                ox, oy = x + d * math.cos(kat), y + d * math.sin(kat) + 420 * t * t
-                obrot = kat + t * (v / 28)
-                sila = 1 - t / zycie
-                kolor = (int(255 * sila ** 0.4), int(190 * sila), int(90 * sila))
-                kx, ky = dlugosc * math.cos(obrot), dlugosc * math.sin(obrot)
-                pygame.draw.line(ekran, kolor, (ox - kx, oy - ky), (ox + kx, oy + ky), 4)
+                rysuj_kawalek(
+                    ekran, kolor, x + d * math.cos(kat), y + d * math.sin(kat) + 420 * t * t,
+                    kat + t * v / 40, min(1, 4 * (1 - t / zycie)))
+        rysuj_wybuch(ekran, x, y, r, t)
         # Fala zatrzymuje się dokładnie na granicy rażenia i tam gaśnie.
         u = t / self.CZAS_FALI
         if u < 2.4:
             sila = 1 if u < 1 else 1 - (u - 1) / 1.4
-            kolor = tuple(int(k * sila) for k in (255, 235, 190))
+            kolor = tuple(int(k * sila) for k in KREM)
             zasieg, grubosc = r * szybko_potem_wolno(u), round(8 * (1 - u / 1.3))
             if grubosc > 3:  # samo aacircle jest przy grubej linii bardzo wolne
                 pygame.draw.circle(ekran, kolor, (x, y), zasieg, grubosc)
                 pygame.draw.aacircle(ekran, kolor, (x, y), zasieg, 1)
             else:
                 pygame.draw.aacircle(ekran, kolor, (x, y), zasieg, 2)
+
+
+CZAS_OGNIA = 0.06
+CIEZKIE = {"stal": 1100, "drewno": 1100, "luska": 1500}  # rysowane kawałki i ich ciążenie
 
 
 class Efekty:
@@ -1168,8 +1134,10 @@ class Efekty:
         ]
         return min(bliskie, key=lambda w: w.odleglosc(x, y), default=None)
 
-    def dym(self, x, y, vx, vy, rozmiar, zycie):
-        self.czastki.append(["dym", x, y, vx, vy, 0.0, zycie, rozmiar])
+    def dym(self, x, y, vx, vy, rozmiar, zycie, ogien=True):
+        """Rysowany kłąb; z ogniem przez pierwszą chwilę jest pomarańczowy."""
+        wiek = 0.0 if ogien else CZAS_OGNIA
+        self.czastki.append(["dym", x, y, vx, vy, wiek, zycie, rozmiar])
 
     def dym_rakiety(self, x, y, zwrot):
         """Wywoływane co krok lotu; smuga zostaje w powietrzu za rakietą."""
@@ -1189,9 +1157,16 @@ class Efekty:
                 0.0, random.uniform(0.2, 0.42), random.uniform(1.5, 3.5),
             ])
 
-    def odlamek(self, x, y, kierunek):
+    def luska(self, x, y, kierunek, vx=0.0):
+        """Łuska wyrzucona z pistoletu do góry, z dala od twarzy."""
         self.czastki.append([
-            "odlamek", x, y, kierunek * random.uniform(-40, 260), random.uniform(-260, -40),
+            "luska", x, y, vx + kierunek * random.uniform(30, 110), random.uniform(-380, -290),
+            0.0, 0.6, 3,
+        ])
+
+    def odlamek(self, x, y, kierunek, kolor="stal"):
+        self.czastki.append([
+            kolor, x, y, kierunek * random.uniform(-40, 260), random.uniform(-260, -40),
             0.0, random.uniform(0.3, 0.55), 3,
         ])
 
@@ -1213,7 +1188,7 @@ class Efekty:
             c[2] += c[4] * KROK
             hamulec = math.exp(-KROK * 5)
             c[3] *= hamulec
-            c[4] = c[4] * hamulec + {"iskra": 500, "odlamek": 1100}.get(c[0], 0) * KROK
+            c[4] = c[4] * hamulec + {"iskra": 500, **CIEZKIE}.get(c[0], 0) * KROK
         self.czastki = [c for c in self.czastki if c[5] < c[6]]
         for b in self.blyski:
             b[2] += KROK
@@ -1223,22 +1198,21 @@ class Efekty:
         self.wybuchy = [w for w in self.wybuchy if w.wiek < w.ZYCIE]
 
     def rysuj(self, ekran):
+        # Kłąb szybko rośnie, a na końcu kurczy się do zera, zamiast blednąć.
+        rysuj_kleby(ekran, [
+            (x, y, rozmiar * (1.4 - 0.4 * (1 - wiek / zycie)) * min(1, 2.2 * (1 - wiek / zycie)),
+             "ogien" if wiek < CZAS_OGNIA else "dym")
+            for rodzaj, x, y, _, _, wiek, zycie, rozmiar in self.czastki if rodzaj == "dym"
+        ])
         for rodzaj, x, y, vx, vy, wiek, zycie, rozmiar in self.czastki:
             sila = 1 - wiek / zycie
             if rodzaj == "dym":
-                for dx in (0, SZEROKOSC, -SZEROKOSC):
-                    if -30 < x + dx < SZEROKOSC + 30:
-                        rysuj_klab(
-                            ekran, x + dx, y, rozmiar * (1.9 - 0.9 * sila),
-                            (255, 150, 60) if wiek < 0.05 else (120, 116, 114), 170 * sila)
+                continue
             elif rodzaj == "pyl":
                 j = int(150 * sila)
                 pygame.draw.aacircle(ekran, (j, j, j), (x, y), rozmiar * (1.6 - 0.6 * sila))
-            elif rodzaj == "odlamek":
-                j = int(90 + 140 * sila)
-                kat = wiek * 25 + x
-                dx, dy = 5 * math.cos(kat), 5 * math.sin(kat)
-                pygame.draw.line(ekran, (j, j, j), (x - dx, y - dy), (x + dx, y + dy), rozmiar)
+            elif rodzaj in CIEZKIE:
+                rysuj_kawalek(ekran, rodzaj, x, y, wiek * 18 + vx, min(1, 4 * sila))
             else:
                 kolor = (255, int(140 + 110 * sila), int(190 * sila))
                 pygame.draw.line(ekran, kolor, (x, y), (x - vx * 0.03, y - vy * 0.03), rozmiar)
@@ -1291,8 +1265,14 @@ class Malarz:
         ]
         r, g, b = kolor
         self.plotno.fill((r, g, b, 0))
-        self._smuga([punkt(p) for p in anim.smuga], kolor)
-        self._smuga_broni([(punkt(a), punkt(b)) for a, b in anim.smuga_broni])
+        smuga = [punkt(p) for p in anim.smuga]
+        pary = [(punkt(a), punkt(b)) for a, b in anim.smuga_broni]
+        # Zajęta część płótna; tylko ją trzeba potem pomniejszyć, a to najdroższy krok.
+        xs, ys = zip(*stawy, *smuga, *(p for para in pary for p in para))
+        self.zajete = pygame.Rect(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))
+        self.zajete.inflate_ip(30 * k, 30 * k)
+        self._smuga(smuga, kolor)
+        self._smuga_broni(pary)
         dalszy = (int(r * 0.68), int(g * 0.68), int(b * 0.68))
         self._linia(dalszy, stawy, S_BARKI, S_LOKIEC_L, S_DLON_L)
         self._linia(dalszy, stawy, S_BIODRA, S_KOLANO_L, S_STOPA_L)
@@ -1303,6 +1283,8 @@ class Malarz:
         self._linia(kolor, stawy, S_BARKI, S_LOKIEC_P, S_DLON_P)
         if anim.widac_bron and not anim.cialo:
             self._bron(anim, stawy[S_DLON_P], kolor, alfa)
+            # Głowa zawsze przed bronią, żeby było widać twarz.
+            pygame.draw.circle(self.plotno, kolor, glowa, GLOWA * k)
         # Oko patrzy tam, gdzie zwrócona jest postać, i obraca się razem z głową.
         gx, gy = glowa[0] - stawy[S_BARKI][0], glowa[1] - stawy[S_BARKI][1]
         d = math.hypot(gx, gy) or 1
@@ -1310,8 +1292,12 @@ class Malarz:
         oko = (glowa[0] + k * (-gy * 4.5 * bok + gx), glowa[1] + k * (gx * 4.5 * bok + gy))
         pygame.draw.circle(self.plotno, tlo, oko, 1.8 * k)
 
-        obraz = pygame.transform.smoothscale(self.plotno, (2 * POL, 2 * POL))
-        rama = obraz.get_rect(topleft=(ix - POL, iy - POL))
+        z = self.zajete.clip(self.plotno.get_rect())
+        lewa, gora = z.left // k, z.top // k  # wyrównane do pełnych pikseli gry
+        w, h = max(1, -(-z.right // k) - lewa), max(1, -(-z.bottom // k) - gora)
+        wycinek = self.plotno.subsurface((lewa * k, gora * k, w * k, h * k))
+        obraz = pygame.transform.smoothscale(wycinek, (w, h))
+        rama = obraz.get_rect(topleft=(ix - POL + lewa, iy - POL + gora))
         for d in PRZESUNIECIA:
             if rama.move(d).colliderect(ekran.get_rect()):
                 ekran.blit(obraz, rama.move(d))
@@ -1322,36 +1308,41 @@ class Malarz:
             rysuj_licznik(ekran, anim.bron.rodzaj, anim.bron.zostalo, x, gora)
 
     @staticmethod
-    def _pusta(anim):
-        """Czy w lufie bazooki nie widać rakiety."""
-        return (anim.bron is None or anim.bron.zostalo <= 0) or (
-            anim.czas_ataku is not None and anim.czas_ataku < PRZELADOWANIE)
+    def _wyglad(anim):
+        """(wariant, rozciągnięcie) broni w tej chwili ataku."""
+        rodzaj, t = anim.rodzaj_broni, anim.czas_ataku
+        if rodzaj == BAZOOKA:
+            pusta = anim.bron is None or anim.bron.zostalo <= 0
+            return int(pusta or (t is not None and t < PRZELADOWANIE)), 1.0
+        if t is None:
+            return 0, 1.0
+        if rodzaj == PISTOLET:
+            # Zamek odskakuje od razu, a wraca wolniej.
+            u = ogranicz(t / COFNIECIE_ZAMKA, 0, 1)
+            return round(3 * (u / 0.2 if u < 0.2 else (1 - u) / 0.8)), 1.0
+        u = ogranicz((t - RODZAJE[rodzaj].zamach) / 0.1, 0, 1)
+        sila = 0.17 if rodzaj == WLOCZNIA else 0.1
+        return 0, 1 + sila * math.sin(TAU * u) * (1 - u)
 
     def _bron(self, anim, dlon, kolor, alfa):
-        k = POWIEKSZENIE
+        k, rodzaj = POWIEKSZENIE, anim.rodzaj_broni
         kat, bok = mieszaj(anim.p_kat_broni, anim.kat_broni, alfa), mieszaj(anim.p_bok, anim.bok, alfa)
-        rysuj_bron(self.plotno, anim.rodzaj_broni, dlon, kat, k * gladko(anim.wyciagniecie), bok,
-                   pusta=self._pusta(anim))
-        pygame.draw.circle(self.plotno, kolor, dlon, GRUBOSC * k * 0.6)
-        rodzaj = anim.rodzaj_broni
-        if rodzaj in STRZELAJACE and anim.czas_ataku is not None and anim.czas_ataku < 0.045:
-            # Mały błysk tuż przed lufą.
-            sila = (1 - anim.czas_ataku / 0.06) * (1.7 if rodzaj == BAZOOKA else 1)
-            wylot, os_y = DLUGOSC[rodzaj] + 1, OS_LUFY[rodzaj]
+        wariant, rozciagniecie = self._wyglad(anim)
+        if rodzaj in STRZELAJACE and anim.czas_ataku is not None and anim.czas_ataku < 0.05:
+            # Błysk tuż przed lufą, pod bronią.
+            skala = (1 - 0.6 * anim.czas_ataku / 0.05) * (1.15 if rodzaj == BAZOOKA else 0.9)
+            wylot, os_y = DLUGOSC[rodzaj] - (4 if rodzaj == BAZOOKA else 1), OS_LUFY[rodzaj]
             x = dlon[0] + (wylot * math.cos(kat) - os_y * math.sin(kat)) * bok * k
             y = dlon[1] + (wylot * math.sin(kat) + os_y * math.cos(kat)) * k
-            promienie = [(11, 0), (4, 0.5), (7, 1.0), (3, 1.7), (3, -1.7), (7, -1.0), (4, -0.5)]
-            pygame.draw.polygon(self.plotno, (255, 205, 90), [
-                (x + r * k * sila * math.cos(a) * bok, y + r * k * sila * math.sin(a))
-                for r, a in promienie
-            ])
+            self.zajete.union_ip(rysuj_blysk(self.plotno, x, y, skala, 1 if bok > 0 else -1))
+        self.zajete.union_ip(rysuj_bron(
+            self.plotno, rodzaj, dlon, kat, k * sprezyscie(anim.wyciagniecie), bok,
+            wariant, rozciagniecie))
+        pygame.draw.circle(self.plotno, kolor, dlon, GRUBOSC * k * 0.6)
 
     def _smuga_broni(self, pary):
-        """Półprzezroczysty wachlarz za ostrzem miecza."""
-        n = len(pary)
-        for i, ((a1, b1), (a2, b2)) in enumerate(zip(pary, pary[1:]), 1):
-            pygame.draw.polygon(
-                self.plotno, (190, 215, 245, int(130 * i / n)), [a1, b1, b2, a2])
+        """Rysowany sierp za ostrzem miecza."""
+        rysuj_czesci(self.plotno, smuga_miecza(pary), lambda p: p, POWIEKSZENIE)
 
     def _linia(self, kolor, stawy, *numery):
         r = GRUBOSC * POWIEKSZENIE / 2

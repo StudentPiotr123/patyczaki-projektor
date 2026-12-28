@@ -147,6 +147,7 @@ class Gra:
         self.malarz = Malarz()
         self.stworz_graczy()
         self.bronie = Bronie()
+        bronie_grafika.przygotuj()
         self.zwolnione = False
         if od_razu:
             self.zacznij_mecz()
