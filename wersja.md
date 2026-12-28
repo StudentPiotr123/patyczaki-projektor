@@ -13,6 +13,7 @@ Wzór wpisu:
 - Kontrolery idą teraz kolejno do graczy 1-4, a klawiatura (WSAD i strzałki) tylko zastępuje brakujące.
 - Przed meczem pojawia się ekran „Wybór postaci”: każdy jednocześnie wybiera kolor swojego patyczaka, zatwierdzony kolor jest zajęty, a walka rusza po krótkim odliczaniu.
 - Zostały cztery kolory; wiersze kolorów zniknęły z Ustawień.
+- Test czasu liczenia miejsc dla broni bierze najkrótszy z 3 pomiarów (limit bez zmian).
 - W meczu nikt nie zmienia postaci; po odłączeniu kontrolera gracza może przejąć wolny zestaw klawiszy.
 - Podpowiedzi w walce pokazują tylko to sterowanie, którego gracze używają.
 

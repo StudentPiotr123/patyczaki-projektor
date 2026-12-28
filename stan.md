@@ -56,7 +56,7 @@ Wersja 0.16.0 działa: menu, mecze do kilku wygranych rund, zapisywane mapy, pla
 - Muzyka gra w menu i w walce, w ustawianiu platform jest cisza.
 - Kolejny cios w ciągu 0,8 s to następny z serii; różnią się tylko wyglądem.
 - Plansza nie może się trząść, bo musi pasować do prawdziwych przedmiotów.
-- `test_gry.py`, `test_animacji.py`, `test_dzwiekow.py`, `test_menu.py`, `test_bronie.py`, `test_bronie_grafika.py`, `test_graczy.py`, `test_poprawek.py`, `test_bazooki.py`, `test_sterowania.py`: testy. Test czasu w `test_bronie.py` (limit 0,5 s) przy równoległym uruchomieniu czasem przekracza go o włos; sam przechodzi. Test losowej walki pilnuje, żeby kończyny nie przeskakiwały.
+- `test_gry.py`, `test_animacji.py`, `test_dzwiekow.py`, `test_menu.py`, `test_bronie.py`, `test_bronie_grafika.py`, `test_graczy.py`, `test_poprawek.py`, `test_bazooki.py`, `test_sterowania.py`: testy. Test czasu w `test_bronie.py` (limit 0,5 s) mierzy 3 razy i sprawdza najkrótszy czas, bo pod obciążeniem pojedynczy pomiar bywał zawyżony. Test losowej walki pilnuje, żeby kończyny nie przeskakiwały.
 - Folder `animacje/`: robocza kopia, z której powstały animacje; tylko na dysku, nie dodawać do gita.
 - `mapa.json`: mapa ustawiona na danym komputerze, poza gitem. Usunięcie pliku przywraca mapę domyślną.
 - Po skosie da się wejść do ok. 60 stopni; bardziej stromy działa jak ściana. Mapa z figurami nie wczyta się w wersji starszej niż 0.9.0.
