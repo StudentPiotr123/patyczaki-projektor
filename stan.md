@@ -76,6 +76,7 @@ Wersja 0.13.0 działa: menu, mecze do kilku wygranych rund, zapisywane mapy, pla
 
 ## Do zrobienia
 
+- Przerysować wszystkie bronie i ich animacje w stylu z `styl_grafiki.md` (decyzja autora z 2026-12-28, jeszcze nie zaczęte).
 - Sprawdzić grę z prawdziwym kontrolerem i projektorem (jeszcze nie sprawdzone, także numer przycisku ciosu).
 - Do decyzji autora: na zupełnie pustej mapie runda może się nie skończyć, bo po pierwszym trafieniu gracze spadają równie szybko na różnych wysokościach i nie mogą się już dosięgnąć. Pomaga Tab albo Esc.
 - Zagrać w dwie osoby i dopasować siłę, zasięg i tempo ciosów (stałe na górze `swiat.py`).

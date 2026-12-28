@@ -24,6 +24,7 @@ Grywalna wersja 0.13.0: menu, mecze, zapisywane mapy, platformy o różnych kszt
 
 - `CLAUDE.md`: najważniejsze, trwałe informacje o grze. Aktualizuj, gdy zmieniają się założenia.
 - `stan.md`: aktualny stan gry. Przeczytaj go przed rozpoczęciem pracy i zaktualizuj po jej zakończeniu, tak aby nowy agent mógł zacząć bez znajomości wcześniejszych rozmów.
+- `styl_grafiki.md`: styl rysowania i animacji broni wybrany przez autora (kreskówkowy, z grubym konturem). Przeczytaj przed każdą pracą nad wyglądem lub animacją broni.
 - `wersja.md`: chronologia aktualizacji kodu gry. Dodaj wpis po każdej zmianie kodu.
 
 ## Komunikacja
