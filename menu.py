@@ -5,13 +5,13 @@ Podłączenie do gry:
     menu.liczba_padow = n            # gdy gra liczy kontrolery; zasady w sterowanie.py
     menu.nowy_mecz()                 # na początku każdego meczu, także po GRAJ
     akcja = menu.obsluz(zdarzenie)   # None albo jedna z wartości:
-        GRAJ     zacznij mecz: po ekranie sterowania albo od razu przy rewanżu;
-                 wynik jest w menu.mecz, kolory w menu.kolory()
+        GRAJ     zacznij mecz: po wyborze postaci (wtedy zwraca to menu.krok()) albo od
+                 razu przy rewanżu; wynik jest w menu.mecz, kolory w menu.kolory()
         EDYTUJ   otwórz ustawianie platform; potem menu.pokaz("start")
         MAPA     wczytano mapę: podmień platformy gry na menu.platformy
                  (platformy[:] = menu.platformy), plik mapa.json jest już zmieniony
         WYJSCIE  zamknij program
-    menu.krok()                      # co KROK sekund
+    akcja = menu.krok()              # co KROK sekund; None albo GRAJ
     menu.rysuj(ekran, alfa)
 
     menu.mecz.runda(numer_gracza)    # po rundzie; None oznacza remis
@@ -24,18 +24,20 @@ Uruchomienie samego pliku pokazuje menu do obejrzenia.
 """
 
 import json
+import math
 import os
 import random
 import shutil
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Callable
 
 import pygame
 
 from animacje import Animator, Efekty, Malarz
+from postacie import Postac, Wybor
 from sterowanie import (
-    OPISY_ZESTAWOW, ZESTAWY, brakuje_kontrolerow, klawiatura, opis_braku_przed_meczem,
+    KLAWISZE, ZESTAWY, brakuje_kontrolerow, klawiatura, opis_braku_przed_meczem,
 )
 from swiat import (
     KROK, MAKS_ZYCIE, SZEROKOSC, WYSOKOSC, Patyczak, domyslna_mapa,
@@ -57,7 +59,7 @@ MAKS_RUND = 9
 MAKS_NAZWA = 24
 WIDOCZNE_WIERSZE = 8
 CZAS_KOMUNIKATU = 4
-CZAS_PODSWIETLENIA = 1.5  # jak długo świeci gracz, którego kontroler się odezwał
+
 
 # Jasne na czerni i odległe od siebie, także przy daltonizmie; pierwsze dwa jak w grze.
 KOLORY = {
@@ -65,8 +67,6 @@ KOLORY = {
     "czerwony": (255, 80, 65),
     "żółty": (255, 225, 40),
     "zielony": (0, 230, 150),
-    "fioletowy": (165, 85, 255),
-    "różowy": (255, 190, 205),
 }
 
 
@@ -141,7 +141,7 @@ class Ustawienia:
         self.glosnosc_dzwiekow = 0.7
         self.glosnosc_muzyki = 0.35
         self.wyciszone = False
-        self.kolory = list(KOLORY)[:MAKS_GRACZY]  # nazwa koloru dla każdego gracza
+        self.postacie = self._poprawne_postacie([])  # ostatnie wybory, po jednej na gracza
         try:
             dane = json.loads(plik.read_text(encoding="utf-8-sig"))
         except (OSError, ValueError, RecursionError):
@@ -163,34 +163,34 @@ class Ustawienia:
                 setattr(self, nazwa, wartosc)
         if type(dane.get("wyciszone")) is bool:
             self.wyciszone = dane["wyciszone"]
-        kolory = dane.get("kolory")
-        if (
-            isinstance(kolory, list) and len(kolory) == MAKS_GRACZY
-            and all(isinstance(k, str) and k in KOLORY for k in kolory)
-            and len(set(kolory)) == MAKS_GRACZY
-        ):
-            self.kolory = kolory
+        postacie = dane.get("postacie")
+        if isinstance(postacie, list):
+            nazwy = [p.get("kolor") if isinstance(p, dict) else None for p in postacie]
+        else:
+            nazwy = dane.get("kolory")  # tak zapisywały to starsze wersje
+        if isinstance(nazwy, list):
+            self.postacie = self._poprawne_postacie(nazwy)
+
+    @staticmethod
+    def _poprawne_postacie(nazwy):
+        """Cztery różne kolory: poprawne z listy zostają, reszta to kolejne wolne."""
+        wybrane = [None] * MAKS_GRACZY
+        for i, nazwa in enumerate(nazwy[:MAKS_GRACZY]):
+            if isinstance(nazwa, str) and nazwa in KOLORY and nazwa not in wybrane:
+                wybrane[i] = nazwa
+        wolne = [n for n in KOLORY if n not in wybrane]
+        return [Postac(nazwa or wolne.pop(0)) for nazwa in wybrane]
+
+    def zapamietaj(self, wybrane):
+        """Postacie grających; niegrający dostają kolory, które zostały."""
+        nazwy = [p.kolor for p in wybrane]
+        nazwy += [p.kolor for p in self.postacie[len(wybrane):]]
+        self.postacie = self._poprawne_postacie(nazwy)
 
     def zapisz(self):
-        dane = {k: v for k, v in vars(self).items() if k != "plik"}
+        dane = {k: v for k, v in vars(self).items() if k not in ("plik", "postacie")}
+        dane["postacie"] = [asdict(p) for p in self.postacie]
         _zapisz_tekst(self.plik, json.dumps(dane, ensure_ascii=False, indent=2))
-
-    def zmien_kolor(self, gracz, kierunek, liczba_graczy=MAKS_GRACZY):
-        """Następny kolor, którego nie ma żaden z grających."""
-        nazwy = list(KOLORY)
-        zajete = {k for i, k in enumerate(self.kolory[:liczba_graczy]) if i != gracz}
-        stary = self.kolory[gracz]
-        i = nazwy.index(stary)
-        nowy = stary
-        for _ in nazwy:
-            i = (i + kierunek) % len(nazwy)
-            if nazwy[i] not in zajete:
-                nowy = nazwy[i]
-                break
-        if nowy in self.kolory:
-            # Kolor miał gracz, który teraz nie gra; dostaje stary, więc nic się nie powtarza.
-            self.kolory[self.kolory.index(nowy)] = stary
-        self.kolory[gracz] = nowy
 
 
 # --- Zapisane mapy ---------------------------------------------------------
@@ -407,7 +407,7 @@ def zarys_platformy(ekran, p):
 
 
 class Menu:
-    """Ekrany: start, sterowanie, mapy, mapa, nazwa, pytanie, ustawienia i koniec."""
+    """Ekrany: start, postacie, mapy, mapa, nazwa, pytanie, ustawienia i koniec."""
 
     def __init__(self, dzwieki=None, liczba_graczy=None, ustawienia=None, mapy=None,
                  rysuj_platforme=zarys_platformy):
@@ -419,7 +419,8 @@ class Menu:
             raise ValueError(f"Liczba graczy musi być od {MIN_GRACZY} do {MAKS_GRACZY}.")
         self.liczba_graczy = liczba_graczy
         self.liczba_padow = None  # None: nikt nie liczy kontrolerów
-        self.podswietlenia = {}  # numer gracza -> ile sekund jeszcze świeci
+        self.miejsca_padow = None  # numery graczy z padem; None: pierwszych liczba_padow
+        self.wybor = None  # trwający wybór postaci
         self.mapy = mapy or Mapy()
         self.rysuj_platforme = rysuj_platforme
         self.platformy = None  # ostatnio wczytana mapa, patrz akcja MAPA
@@ -439,7 +440,7 @@ class Menu:
 
     def nazwy_graczy(self):
         """Nazwy kolorów kolejnych graczy, np. do napisu o wygranej."""
-        return self.ustawienia.kolory[:self.liczba_graczy]
+        return [p.kolor for p in self.ustawienia.postacie[:self.liczba_graczy]]
 
     def pokaz(self, ekran, wybrany=0):
         poprzedni = getattr(self, "ekran", None)
@@ -447,8 +448,7 @@ class Menu:
         self.wybrany = wybrany
         self.przewiniecie = 0
         self._osie.clear()
-        self.podswietlenia.clear()
-        if ekran in ("start", "sterowanie", "ustawienia", "koniec"):
+        if ekran in ("start", "postacie", "ustawienia", "koniec"):
             self.czas_komunikatu = 0.0  # wiadomości o mapach zostają przy mapach
         self._odswiez()
         if ekran == "koniec" or poprzedni == "koniec":
@@ -486,12 +486,9 @@ class Menu:
             Wiersz("Wyjście", lambda: WYJSCIE),
         ]
 
-    def _ekran_sterowanie(self):
-        # Wiersze są tylko dla myszki; klawisze i przyciski obsługuje _na_sterowaniu.
-        return "Kto czym gra", [
-            Wiersz("Walcz!", self._walcz), Wiersz("Wróć", self._wroc),
-        ]
-
+    def _ekran_postacie(self):
+        # Wiersz jest dla myszki; klawisze i kontrolery obsługuje _na_wyborze.
+        return "Wybór postaci", [Wiersz("Wróć", self._wroc)]
     def _ekran_mapy(self):
         self._podglady.clear()
         return "Mapy", [
@@ -518,11 +515,6 @@ class Menu:
     def _ekran_ustawienia(self):
         u = self.ustawienia
         wiersze = [Wiersz("Rundy do wygranej", zmien=self._zmien_rundy, wartosc=str(u.do_ilu))]
-        for i, nazwa in enumerate(self.nazwy_graczy()):
-            wiersze.append(Wiersz(
-                f"Kolor gracza {i + 1}", zmien=lambda k, i=i: self._zmien_kolor(i, k),
-                wartosc=nazwa, kolor=KOLORY[nazwa],
-            ))
         return "Ustawienia", wiersze + [
             Wiersz("Głośność dźwięków", wartosc=f"{u.glosnosc_dzwiekow:.0%}",
                    zmien=lambda k: self._zmien_glosnosc("glosnosc_dzwiekow", k)),
@@ -555,10 +547,10 @@ class Menu:
         self._powiedz(opis_braku_przed_meczem(self.brakuje_padow()))
 
     def _graj(self):
-        if self.brakuje_padow():
-            self.powiedz_o_braku()
-        else:
-            self.pokaz("sterowanie")
+        self.wybor = Wybor(self.ustawienia.postacie[:self.liczba_graczy], KOLORY)
+        self._wystartowal = False
+        self._figurki = [self._figurka() for _ in range(self.liczba_graczy)]
+        self.pokaz("postacie")
 
     def _walcz(self):
         if self.brakuje_padow():
@@ -566,25 +558,33 @@ class Menu:
             return None
         return GRAJ
 
+    def _z_padem(self):
+        if self.miejsca_padow is not None:
+            return {g for g in self.miejsca_padow if g < self.liczba_graczy}
+        return set(range(min(self.liczba_padow or 0, self.liczba_graczy)))
+
+    def klawisze(self):
+        """{numer gracza: zestaw klawiszy} przed walką."""
+        return klawiatura(self.liczba_graczy, self._z_padem())
+
     def sterowanie(self):
-        """Dla każdego gracza: (czym gra, jak) do pokazania przed walką."""
-        z_padem = set(range(min(self.liczba_padow or 0, self.liczba_graczy)))
-        klawisze = klawiatura(self.liczba_graczy, z_padem)
-        opisy = []
-        for gracz in range(self.liczba_graczy):
-            if gracz in z_padem:
-                opisy.append((f"Kontroler {gracz + 1}", "gałka, A skok, X cios"))
-            elif gracz in klawisze:
-                opisy.append((ZESTAWY[klawisze[gracz]], OPISY_ZESTAWOW[klawisze[gracz]]))
-            else:
-                opisy.append(("brak", "podłącz kontroler"))
-        return opisy
+        """Czym gra każdy gracz: "Kontroler 1", "WSAD", "Strzałki" albo "brak"."""
+        z_padem, klawisze = self._z_padem(), self.klawisze()
+        return [
+            f"Kontroler {g + 1}" if g in z_padem
+            else ZESTAWY[klawisze[g]] if g in klawisze else "brak"
+            for g in range(self.liczba_graczy)
+        ]
 
-    def podswietl(self, gracz):
-        """Odezwał się kontroler tego gracza."""
-        if self.ekran == "sterowanie" and gracz < self.liczba_graczy:
-            self.podswietlenia[gracz] = CZAS_PODSWIETLENIA
-
+    def ustaw_pady(self, miejsca):
+        """Gra mówi, którzy gracze mają kontroler. Komu zmieniło się sterowanie, ten
+        musi zatwierdzić od nowa."""
+        przed = self.sterowanie() if self.wybor else []
+        self.miejsca_padow, self.liczba_padow = set(miejsca), len(miejsca)
+        if self.ekran == "postacie":
+            for gracz, (stare, nowe) in enumerate(zip(przed, self.sterowanie())):
+                if stare != nowe:
+                    self.wybor.cofnij(gracz)
     def _zmien_graczy(self, kierunek):
         ile = MAKS_GRACZY - MIN_GRACZY + 1
         self.liczba_graczy = MIN_GRACZY + (self.liczba_graczy - MIN_GRACZY + kierunek) % ile
@@ -659,9 +659,6 @@ class Menu:
     def _zmien_rundy(self, kierunek):
         self.ustawienia.do_ilu = max(1, min(self.ustawienia.do_ilu + kierunek, MAKS_RUND))
 
-    def _zmien_kolor(self, gracz, kierunek):
-        self.ustawienia.zmien_kolor(gracz, kierunek, self.liczba_graczy)
-        self.scena.ustaw_kolory(self.kolory())
 
     def _zmien_glosnosc(self, nazwa, kierunek):
         wartosc = round(getattr(self.ustawienia, nazwa) * 10 + kierunek * 0.51) / 10
@@ -682,8 +679,8 @@ class Menu:
         """Przyjmuje zdarzenie pygame; zwraca akcję dla gry albo None."""
         if z.type == pygame.QUIT:
             return WYJSCIE
-        if self.ekran == "sterowanie":
-            return self._na_sterowaniu(z)
+        if self.ekran == "postacie":
+            return self._na_wyborze(z)
         if z.type == pygame.TEXTINPUT and self.ekran == "nazwa":
             self._wpisz(z.text)
         elif z.type == pygame.KEYDOWN:
@@ -708,31 +705,54 @@ class Menu:
             return self._klik_myszka(z.pos)
         return None
 
-    def _na_sterowaniu(self, z):
-        """Tylko A, Start (gra zamienia go na A) i Enter zaczynają, B i Esc cofają.
-
-        Reszta przycisków, gałka i krzyżak służą do sprawdzania, którym się jest.
-        """
+    def _na_wyborze(self, z):
+        """Każdy wybiera swoim sterowaniem; Esc albo B niegotowego wraca do menu."""
         if z.type == pygame.KEYDOWN:
-            if z.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
-                return self._walcz()
             if z.key == pygame.K_ESCAPE:
                 self._cofnij()
             elif z.key == pygame.K_m:
                 self.przelacz_wyciszenie()
-        elif z.type == pygame.JOYBUTTONDOWN:
-            if z.button == 0:
-                return self._walcz()
-            if z.button == 1:
-                self._cofnij()
-        elif z.type == pygame.MOUSEMOTION:
-            numer = self._pod_myszka(z.pos)
-            if numer is not None:
-                self.wybrany = numer
+            for gracz, zestaw in self.klawisze().items():
+                lewo, prawo, _, cofnij, zatwierdz = KLAWISZE[zestaw]
+                if z.key in (lewo, prawo):
+                    self._wybor_koloru(gracz, 1 if z.key == prawo else -1)
+                elif z.key == zatwierdz and self.wybor.zatwierdz(gracz):
+                    self._klik()
+                elif z.key == cofnij and self.wybor.cofnij(gracz):
+                    self._klik()
+        elif z.type in (pygame.JOYBUTTONDOWN, pygame.JOYHATMOTION, pygame.JOYAXISMOTION):
+            self._pad_na_wyborze(z)
         elif z.type == pygame.MOUSEBUTTONDOWN and z.button == 1:
             return self._klik_myszka(z.pos)
         return None
 
+    def _pad_na_wyborze(self, z):
+        # Gra dopisuje do zdarzenia numer gracza; bez niej numer pada to numer gracza.
+        gracz = getattr(z, "gracz", getattr(z, "instance_id", -1))
+        gra_w_to = gracz in self._z_padem()
+        if z.type == pygame.JOYBUTTONDOWN:
+            if z.button == 0 and gra_w_to and self.wybor.zatwierdz(gracz):
+                self._klik()
+            elif z.button == 1:
+                if gra_w_to and self.wybor.cofnij(gracz):
+                    self._klik()
+                else:
+                    self._cofnij()
+        elif z.type == pygame.JOYHATMOTION:
+            if gra_w_to and z.value[0]:
+                self._wybor_koloru(gracz, z.value[0])
+        elif z.axis == 0:
+            klucz, kierunek = (gracz, "wybor"), 1 if z.value > 0 else -1
+            if abs(z.value) < 0.35:
+                self._osie.pop(klucz, None)
+            elif abs(z.value) > 0.6 and self._osie.get(klucz) != kierunek:
+                self._osie[klucz] = kierunek
+                if gra_w_to:
+                    self._wybor_koloru(gracz, kierunek)
+
+    def _wybor_koloru(self, gracz, kierunek):
+        if self.wybor.zmien(gracz, kierunek):
+            self._klik()
     def _klawisz(self, klawisz):
         pisze = self.ekran == "nazwa"
         if klawisz in (pygame.K_RETURN, pygame.K_KP_ENTER):
@@ -814,8 +834,8 @@ class Menu:
         widoczne = min(len(self.wiersze), WIDOCZNE_WIERSZE)
         if not 0 <= miejsce < widoczne:
             return None
-        wysokosc = 46 if self.ekran == "sterowanie" else min(62, 368 // widoczne)
-        gora = {"nazwa": 290, "koniec": 290, "sterowanie": 438}.get(self.ekran, 190)
+        wysokosc = min(62, 368 // widoczne)
+        gora = {"nazwa": 290, "koniec": 290, "postacie": 646}.get(self.ekran, 190)
         ramka = pygame.Rect(0, gora + miejsce * wysokosc, 620, wysokosc)
         ramka.centerx = SZEROKOSC // 2
         return ramka
@@ -840,29 +860,39 @@ class Menu:
         return self._wybierz()
 
     def krok(self):
-        """Jeden krok animacji tła, co KROK sekund."""
+        """Jeden krok animacji i odliczania, co KROK sekund; po odliczaniu zwraca GRAJ."""
         self.czas_komunikatu = max(0.0, self.czas_komunikatu - KROK)
-        self.podswietlenia = {
-            g: czas - KROK for g, czas in self.podswietlenia.items() if czas > KROK
-        }
-        self.scena.krok()
+        if self.ekran != "postacie":
+            self.scena.krok()
+            return None
+        for figurka, gotowy in zip(self._figurki, self.wybor.gotowi):
+            self._krok_figurki(figurka, gotowy)
+        komplet = "brak" not in self.sterowanie()
+        if self._wystartowal or not self.wybor.krok(KROK, komplet):
+            return None
+        self._wystartowal = True
+        self.ustawienia.zapamietaj(self.wybor.postacie)
+        self._zapisz_ustawienia()
+        self.scena.ustaw_kolory(self.kolory())
+        return GRAJ
 
     def rysuj(self, ekran, alfa=1.0):
         ekran.fill(TLO)
-        self.scena.rysuj(ekran, alfa)
+        if self.ekran != "postacie":  # tam patyczaki stoją w polach graczy
+            self.scena.rysuj(ekran, alfa)
         rozmiar = 110 if self.ekran == "start" else 76
-        kolor = JASNY
+        kolor, wysokosc_tytulu = JASNY, 70 if self.ekran == "postacie" else 110
         if self.ekran == "koniec" and self.mecz.zwyciezca is not None:
             kolor = self.kolory()[self.mecz.zwyciezca]
         while rozmiar > 30 and len(self.tytul) * rozmiar * 0.45 > SZEROKOSC - 120:
             rozmiar -= 4
-        napis(ekran, self.tytul, rozmiar, kolor, center=(SZEROKOSC // 2, 110))
+        napis(ekran, self.tytul, rozmiar, kolor, center=(SZEROKOSC // 2, wysokosc_tytulu))
         if self.ekran == "koniec":
             rysuj_wynik(ekran, self.mecz, self.kolory(), (SZEROKOSC // 2, 205), 90)
         if self.ekran == "nazwa":
             napis(ekran, self.nazwa + "_", 56, OSTRZEZENIE, center=(SZEROKOSC // 2, 215))
-        if self.ekran == "sterowanie":
-            self._rysuj_sterowanie(ekran)
+        if self.ekran == "postacie":
+            self._rysuj_postacie(ekran, alfa)
         for i, wiersz in enumerate(self.wiersze):
             ramka = self._ramka(i)
             if ramka:
@@ -873,39 +903,88 @@ class Menu:
             ekran.blit(self._podglad(nazwa_mapy), (970, 230))
         komunikat = self.komunikat if self.czas_komunikatu > 0 else ""
         # O braku kontrolera mówimy od razu i przez cały czas, a nie dopiero po "Graj".
-        ekrany_meczu = ("start", "sterowanie", "koniec")
+        ekrany_meczu = ("start", "postacie", "koniec")
         if not komunikat and self.ekran in ekrany_meczu and self.brakuje_padow():
             komunikat = opis_braku_przed_meczem(self.brakuje_padow())
         if komunikat:
-            napis(ekran, komunikat, 28, OSTRZEZENIE, center=(SZEROKOSC // 2, 582))
+            y = 612 if self.ekran == "postacie" else 582
+            napis(ekran, komunikat, 28, OSTRZEZENIE, center=(SZEROKOSC // 2, y))
+
+    # Pola graczy na ekranie wyboru.
 
     def karta(self, gracz):
-        """Miejsce karty gracza na ekranie sterowania."""
+        """Miejsce pola gracza na ekranie."""
         szerokosc, odstep = 270, 20
         lewa = (SZEROKOSC - self.liczba_graczy * (szerokosc + odstep) + odstep) // 2
-        return pygame.Rect(lewa + gracz * (szerokosc + odstep), 185, szerokosc, 215)
+        return pygame.Rect(lewa + gracz * (szerokosc + odstep), 130, szerokosc, 430)
 
-    def _rysuj_sterowanie(self, ekran):
-        for i, ((czym, jak), kolor, nazwa) in enumerate(
-                zip(self.sterowanie(), self.kolory(), self.nazwy_graczy())):
-            karta = self.karta(i)
-            swieci = i in self.podswietlenia
-            if swieci:  # cała karta w kolorze gracza, z czarnymi napisami
-                pygame.draw.rect(ekran, kolor, karta, 0, 14)
+    def _figurka(self):
+        """Patyczak stojący w polu gracza, na własnej małej kartce."""
+        g = Patyczak(0, (0, 0, 0))
+        g.cialo.midbottom = (50, 90)
+        anim = Animator(Efekty())
+        anim.resetuj(g)
+        return g, anim
+
+    def _krok_figurki(self, figurka, gotowy):
+        g, anim = figurka
+        podloga = [pygame.Rect(-100, 90, 300, 40)]
+        g.krok(0, podloga)
+        anim.wygral = gotowy  # gotowy się cieszy
+        anim.krok(g, podloga)
+
+    def _rysuj_postacie(self, ekran, alfa):
+        jak = {
+            "Kontroler": "lewo/prawo, A gotowe, B cofnij",
+            "WSAD": "A D, C gotowe, S cofnij",
+            "Strzałki": "strzałki, przecinek, w dół cofnij",
+            "brak": "podłącz kontroler",
+        }
+        malarz = self.scena.malarz
+        for i, czym in enumerate(self.sterowanie()):
+            pole, gotowy = self.karta(i), self.wybor.gotowi[i]
+            nazwa = self.wybor.postacie[i].kolor
+            kolor, x = KOLORY[nazwa], pole.centerx
+            pygame.draw.rect(ekran, kolor, pole, 10 if gotowy else 3, 16)
+            napis(ekran, f"Gracz {i + 1}", 52, kolor, center=(x, pole.top + 36))
+            napis(ekran, "brak kontrolera" if czym == "brak" else czym, 36,
+                  OSTRZEZENIE if czym == "brak" else JASNY, center=(x, pole.top + 76))
+            napis(ekran, jak[czym.split()[0]], 22, SZARY, center=(x, pole.top + 104))
+            kartka = pygame.Surface((100, 100))
+            g, anim = self._figurki[i]
+            malarz.rysuj(kartka, anim, kolor, TLO, alfa)
+            kartka = pygame.transform.smoothscale(kartka, (190, 190))
+            kartka.set_colorkey(TLO)
+            ekran.blit(kartka, kartka.get_rect(midtop=(x, pole.top + 108)))
+            self._rysuj_kolory(ekran, i, x, pole.top + 312, gotowy)
+            # Miejsce między kolorami a stanem jest dla następnych wierszy, np. czapek.
+            napis(ekran, "GOTOWY" if gotowy else "wybiera", 52 if gotowy else 34,
+                  JASNY if gotowy else SZARY, center=(x, pole.bottom - 30))
+        if self.wybor.odliczanie is not None:
+            tekst = f"Start za {max(1, math.ceil(self.wybor.odliczanie))}"
+            napis(ekran, tekst, 60, JASNY, center=(SZEROKOSC // 2, 590))
+        else:
+            napis(ekran, "Walka ruszy, gdy wszyscy będą gotowi      Esc: menu", 28, SZARY,
+                  center=(SZEROKOSC // 2, 584))
+
+    def _rysuj_kolory(self, ekran, gracz, x, y, gotowy):
+        """Nazwa koloru i kropki wszystkich kolorów; zajęte przez innych są przekreślone."""
+        nazwa = self.wybor.postacie[gracz].kolor
+        napis(ekran, nazwa, 36, KOLORY[nazwa], center=(x, y))
+        if not gotowy:
+            self._strzalka(ekran, x - 100, y, -1, JASNY)
+            self._strzalka(ekran, x + 100, y, 1, JASNY)
+        for numer, (inny, rgb) in enumerate(KOLORY.items()):
+            srodek = (x + (numer - 1.5) * 42, y + 34)
+            if self.wybor.zajety(inny, gracz):
+                pygame.draw.circle(ekran, rgb, srodek, 12, 2)
+                for dx in (-8, 8):
+                    pygame.draw.line(ekran, SZARY, (srodek[0] - dx, srodek[1] - 8),
+                                     (srodek[0] + dx, srodek[1] + 8), 3)
             else:
-                pygame.draw.rect(ekran, kolor, karta, 4, 14)
-            glowny = TLO if swieci else kolor
-            x = karta.centerx
-            napis(ekran, f"Gracz {i + 1}", 48, glowny, center=(x, karta.top + 36))
-            napis(ekran, nazwa, 28, glowny, center=(x, karta.top + 68))
-            napis(ekran, czym, 52, TLO if swieci else JASNY if czym != "brak" else OSTRZEZENIE,
-                  center=(x, karta.top + 128))
-            napis(ekran, jak, 24, TLO if swieci else SZARY, center=(x, karta.top + 180))
-        napis(ekran, "A / Start / Enter: walka      B / Esc: wróć", 28, JASNY,
-              center=(SZEROKOSC // 2, 552))
-        napis(ekran, "X, Y, gałka lub krzyżak na kontrolerze: pokaż, którym graczem jesteś",
-              24, SZARY, center=(SZEROKOSC // 2, 416))
-
+                pygame.draw.circle(ekran, rgb, srodek, 12)
+            if inny == nazwa:
+                pygame.draw.circle(ekran, JASNY, srodek, 17, 2)
     def _rysuj_wiersz(self, ekran, wiersz, ramka, wybrany):
         rozmiar = int(min(46, ramka.h * 0.82))
         kolor = JASNY if wybrany else SZARY
@@ -989,7 +1068,11 @@ def pokaz(liczba_graczy=None):
             elif akcja == EDYTUJ:
                 menu._powiedz("Tu gra otworzy ustawianie platform.")
         while zalegle >= KROK:
-            menu.krok()
+            if menu.krok() == GRAJ:
+                menu.nowy_mecz()
+                while menu.mecz.zwyciezca is None:
+                    menu.mecz.runda(random.choice((None, *range(menu.liczba_graczy))))
+                menu.pokaz("koniec")
             zalegle -= KROK
         menu.rysuj(ekran, zalegle / KROK)
         pygame.display.flip()

@@ -14,6 +14,8 @@ import pygame
 
 import gra as modul_gry
 import sterowanie
+from menu import KOLORY, Ustawienia
+from postacie import Postac, Wybor
 
 
 class Pad:
@@ -102,80 +104,171 @@ class Baza(unittest.TestCase):
             gra.krok()
 
 
+class TestWyboru(unittest.TestCase):
+    """Same zasady blokowania kolorów."""
+
+    def wybor(self, *kolory):
+        return Wybor([Postac(k) for k in kolory], KOLORY)
+
+    def nazwy(self, wybor):
+        return [p.kolor for p in wybor.postacie]
+
+    def test_zajety_kolor_sie_przeskakuje_i_zwalnia(self):
+        w = self.wybor("niebieski", "czerwony", "żółty", "zielony")
+        self.assertTrue(w.zatwierdz(1))
+        w.zmien(0, 1)
+        self.assertEqual(self.nazwy(w)[0], "żółty")  # czerwony przeskoczony
+        w.zmien(0, -1)
+        self.assertEqual(self.nazwy(w)[0], "niebieski")
+        self.assertFalse(w.zmien(1, 1))  # gotowy nie zmienia
+        self.assertTrue(w.cofnij(1))
+        self.assertFalse(w.cofnij(1))
+        w.zmien(0, 1)
+        self.assertEqual(self.nazwy(w)[0], "czerwony")
+
+    def test_dwoch_naraz_dostaje_go_jeden(self):
+        w = self.wybor("niebieski", "niebieski")
+        self.assertTrue(w.zatwierdz(0))
+        self.assertFalse(w.zatwierdz(1))  # to samo wciśnięcie "naraz"
+        self.assertEqual(self.nazwy(w), ["niebieski", "czerwony"])
+        w.krok(0.5)
+        self.assertTrue(w.zatwierdz(1))
+
+    def test_czterech_i_cztery_kolory(self):
+        w = self.wybor(*["żółty"] * 4)
+        for gracz in range(4):
+            self.assertTrue(w.zatwierdz(gracz))
+            w.krok(0.5)
+        self.assertEqual(sorted(self.nazwy(w)), sorted(KOLORY))
+
+    def test_odliczanie_przerywa_cofniecie_i_brak_sterowania(self):
+        w = self.wybor("niebieski", "czerwony")
+        w.zatwierdz(0)
+        w.zatwierdz(1)
+        self.assertFalse(w.krok(1.5))
+        w.cofnij(1)
+        self.assertIsNone(w.odliczanie)
+        w.zatwierdz(1)
+        self.assertFalse(w.krok(1.5))
+        self.assertFalse(w.krok(5, moze_ruszyc=False))
+        self.assertFalse(w.krok(1.9))
+        self.assertTrue(w.krok(0.2))
+
+
 class TestEkranu(Baza):
+    def na_wyborze(self, graczy, padow):
+        gra = self.gra(graczy, padow)
+        gra.obsluz(pygame.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
+        self.assertEqual(gra.menu.ekran, "postacie")
+        return gra
+
+    def klawisz(self, gra, k):
+        gra.obsluz(pygame.Event(pygame.KEYDOWN, key=k))
+
+    def wszyscy_gotowi(self, gra, graczy, z_padem):
+        for numer in range(graczy):
+            if numer in z_padem:
+                self.przycisk(gra, 0, pad=gra.pady[numer].get_instance_id())
+            else:
+                zestaw = gra.menu.klawisze()[numer]
+                self.klawisz(gra, sterowanie.KLAWISZE[zestaw][4])
+            self.kroki(gra, 50)
+
     def test_kazdy_uklad_graczy_i_padow(self):
         for graczy in (2, 3, 4):
             for padow in range(5):
                 with self.subTest(graczy=graczy, padow=padow):
-                    gra = self.gra(graczy, padow)
-                    gra.obsluz(pygame.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
-                    if graczy - padow > 2:
-                        self.assertEqual(gra.menu.ekran, "start")
-                        self.assertIn("Brakuje", gra.menu.komunikat)
-                        gra.rysuj()
-                        continue
-                    self.assertEqual(gra.menu.ekran, "sterowanie")
-                    czym = [c for c, _ in gra.menu.sterowanie()]
+                    gra = self.na_wyborze(graczy, padow)
                     z_padem = min(graczy, padow)
                     klawisze = ["WSAD", "Strzałki"][:graczy - z_padem]
+                    brak = ["brak"] * max(0, graczy - padow - 2)
                     self.assertEqual(
-                        czym, [f"Kontroler {i + 1}" for i in range(z_padem)] + klawisze)
+                        gra.menu.sterowanie(),
+                        [f"Kontroler {i + 1}" for i in range(z_padem)] + klawisze + brak)
                     gra.rysuj()
-                    gra.obsluz(pygame.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
+                    z_padem = set(range(z_padem))
+                    self.wszyscy_gotowi(gra, graczy - len(brak), z_padem)
+                    self.kroki(gra, 300)
+                    if brak:
+                        self.assertTrue(gra.w_menu)
+                        self.assertIsNone(gra.menu.wybor.odliczanie)
+                        gra.rysuj()
+                        continue
                     self.assertFalse(gra.w_menu)
+                    self.assertEqual(len({g.kolor for g in gra.gracze}), graczy)
                     for numer in range(graczy):
-                        self.assertEqual(
-                            gra.pad_gracza(numer) is not None, numer < z_padem)
-                        self.assertEqual(numer in gra.klawiatury, numer >= z_padem)
-                    gra.rysuj()
+                        self.assertEqual(gra.pad_gracza(numer) is not None, numer in z_padem)
+                        self.assertEqual(numer in gra.klawiatury, numer not in z_padem)
 
-    def test_podswietlenie_nie_zaczyna_meczu(self):
-        gra = self.gra(3, 3)
-        self.przycisk(gra, 0)
-        for nr in (2, 3, 4, 5, 6):
-            self.przycisk(gra, nr, pad=1)
-            self.assertEqual(list(gra.menu.podswietlenia), [1])
-            self.assertTrue(gra.w_menu)
-        gra.menu.podswietlenia.clear()
-        ruch = lambda **k: gra.obsluz(pygame.Event(pygame.JOYAXISMOTION, instance_id=2, **k))
-        ruch(axis=4, value=-1.0)  # spust w spoczynku
-        ruch(axis=0, value=0.2)
-        self.assertEqual(gra.menu.podswietlenia, {})
-        ruch(axis=0, value=0.9)
-        gra.obsluz(pygame.Event(pygame.JOYHATMOTION, instance_id=0, hat=0, value=(0, -1)))
-        self.assertEqual(sorted(gra.menu.podswietlenia), [0, 2])
-        self.assertEqual((gra.menu.ekran, gra.menu.wybrany), ("sterowanie", 0))
-        gra.rysuj()
-        self.assertEqual(
-            tuple(gra.ekran.get_at((gra.menu.karta(0).left + 20, 300)))[:3],
-            gra.menu.kolory()[0])
-        self.kroki(gra, 200)
-        self.assertEqual(gra.menu.podswietlenia, {})
+    def test_kazdy_swoim_padem(self):
+        gra = self.na_wyborze(2, 2)
+        kursory = lambda: [p.kolor for p in gra.menu.wybor.postacie]
+        gra.obsluz(pygame.Event(pygame.JOYHATMOTION, instance_id=1, hat=0, value=(1, 0)))
+        self.assertEqual(kursory(), ["niebieski", "żółty"])
+        for v in (0.9, 0.8, 0.0):  # jedno wychylenie to jeden kolor
+            gra.obsluz(pygame.Event(
+                pygame.JOYAXISMOTION, instance_id=0, axis=0, value=v))
+        self.assertEqual(kursory(), ["czerwony", "żółty"])
+        self.klawisz(gra, pygame.K_d)  # gracze z padami nie mają klawiszy
+        self.klawisz(gra, pygame.K_c)
+        self.assertEqual(kursory(), ["czerwony", "żółty"])
+        self.assertEqual(gra.menu.wybor.gotowi, [False, False])
+        self.przycisk(gra, 0, pad=0)
+        self.przycisk(gra, 1, pad=0)  # cofa gotowość, nie wychodzi
+        self.assertEqual((gra.menu.ekran, gra.menu.wybor.gotowi), ("postacie", [False, False]))
+        self.przycisk(gra, 1, pad=1)  # niegotowy wraca do menu
+        self.assertEqual(gra.menu.ekran, "start")
 
-    def test_a_i_start_zaczynaja_b_cofa(self):
-        for przycisk in (0, 7):
-            gra = self.gra(2, 2)
-            self.przycisk(gra, 0)
-            self.przycisk(gra, 1, pad=1)
-            self.assertEqual((gra.menu.ekran, gra.w_menu), ("start", True))
-            self.przycisk(gra, 0)
-            self.przycisk(gra, przycisk, pad=1)
-            self.assertFalse(gra.w_menu)
-
-    def test_odswieza_sie_przy_podlaczaniu(self):
-        gra = self.gra(4, 2)
-        self.przycisk(gra, 0)
+    def test_odlaczenie_po_zatwierdzeniu(self):
+        gra = self.na_wyborze(2, 2)
+        self.wszyscy_gotowi(gra, 2, {0, 1})
+        self.assertIsNotNone(gra.menu.wybor.odliczanie)
         self.odlacz(gra, 0)
-        self.assertEqual([c for c, _ in gra.menu.sterowanie()],
-                         ["Kontroler 1", "WSAD", "Strzałki", "brak"])
-        self.przycisk(gra, 0, pad=1)
-        self.assertEqual((gra.menu.ekran, gra.w_menu), ("sterowanie", True))
-        gra.rysuj()
+        self.assertEqual(gra.menu.wybor.gotowi, [False, True])  # drugi zostaje na swoim
+        self.assertEqual(gra.menu.sterowanie(), ["WSAD", "Kontroler 2"])
+        self.kroki(gra, 300)
+        self.assertTrue(gra.w_menu)
         self.podlacz(gra, 5)
-        self.assertEqual(gra.menu.sterowanie()[1][0], "Kontroler 2")
-        self.przycisk(gra, 0, pad=1)
+        self.assertEqual(gra.menu.sterowanie(), ["Kontroler 1", "Kontroler 2"])
+        self.przycisk(gra, 0, pad=5)
+        self.kroki(gra, 300)
         self.assertFalse(gra.w_menu)
+        self.assertEqual(gra.pad_gracza(1).get_instance_id(), 1)
 
+    def test_wyjscie_po_odlaczeniu_zsuwa_pady(self):
+        gra = self.na_wyborze(2, 2)
+        self.odlacz(gra, 0)
+        self.klawisz(gra, pygame.K_ESCAPE)
+        self.assertEqual([p.get_instance_id() for p in gra.pady], [1])
+
+    def test_kolory_zostaja_na_rewanz_i_na_nastepny_raz(self):
+        gra = self.na_wyborze(2, 0)
+        self.klawisz(gra, pygame.K_a)  # w lewo od niebieskiego: zielony
+        self.wszyscy_gotowi(gra, 2, set())
+        self.kroki(gra, 300)
+        kolory = [g.kolor for g in gra.gracze]
+        self.assertEqual(kolory, [KOLORY["zielony"], KOLORY["czerwony"]])
+        gra.gracze[1].zycie = 0
+        gra.sprawdz_koniec()
+        self.kroki(gra, 600)
+        self.klawisz(gra, pygame.K_RETURN)  # rewanż od razu do walki
+        self.assertFalse(gra.w_menu)
+        self.assertEqual([g.kolor for g in gra.gracze], kolory)
+        nastepnym_razem = Ustawienia(self.plik.with_name("ustawienia.json"))
+        self.assertEqual([p.kolor for p in nastepnym_razem.postacie[:2]], ["zielony", "czerwony"])
+
+    def test_stare_ustawienia(self):
+        plik = self.plik.with_name("ustawienia.json")
+        plik.write_text(json.dumps(
+            {"liczba_graczy": 4, "kolory": ["fioletowy", "różowy", "niebieski", "czerwony"]}),
+            encoding="utf-8")
+        u = Ustawienia(plik)
+        self.assertEqual(u.liczba_graczy, 4)
+        self.assertEqual([p.kolor for p in u.postacie],
+                         ["żółty", "zielony", "niebieski", "czerwony"])
+        u.zapisz()
+        self.assertEqual([p.kolor for p in Ustawienia(plik).postacie],
+                         [p.kolor for p in u.postacie])
 
 class TestWMeczu(Baza):
     def mecz(self, graczy, padow):
@@ -221,18 +314,23 @@ class TestWMeczu(Baza):
         self.kroki(gra, 2)
         self.assertIsNone(gra.koniec)
 
+    def gotowi_padami(self, gra, graczy):
+        for numer in range(graczy):
+            self.przycisk(gra, 0, pad=numer)
+        self.kroki(gra, 300)
+
     def test_cala_droga_bez_klawiatury(self):
         for graczy in (2, 3, 4):
             with self.subTest(graczy=graczy):
                 gra = self.gra(graczy, graczy)
                 self.przycisk(gra, 0)  # Graj
-                self.przycisk(gra, 7)  # Walcz
+                self.gotowi_padami(gra, graczy)
                 self.assertFalse(gra.w_menu)
                 self.assertEqual(gra.klawiatury, {})
                 self.przycisk(gra, 7)  # przerwij mecz
                 self.assertTrue(gra.w_menu)
                 self.przycisk(gra, 0)
-                self.przycisk(gra, 0)
+                self.gotowi_padami(gra, graczy)
                 for g in gra.gracze[1:]:
                     g.zycie = 0
                 gra.sprawdz_koniec()

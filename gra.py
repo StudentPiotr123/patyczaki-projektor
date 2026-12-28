@@ -10,7 +10,7 @@ from bronie import BAZOOKA, Bronie
 from dzwieki import Dzwieki
 from ksztalty import kat, obroc, wierzcholki, zwykly
 from menu import EDYTUJ, GRAJ, MAPA, WYJSCIE, Mapy, Menu, Ustawienia, napis, rysuj_wynik
-from sterowanie import klawiatura, opis_braku_w_walce, podpowiedzi
+from sterowanie import KLAWISZE, klawiatura, opis_braku_w_walce, podpowiedzi
 from swiat import (
     KROK, MAKS_ZYCIE, PRZESUNIECIA, SZEROKOSC, WYSOKOSC, Edytor, Patyczak,
     przeszkody_w_grze, rozstaw, rozstrzygnij_ciosy, wczytaj_mape, wynik_rundy, zapisz_mape,
@@ -20,11 +20,7 @@ PLIK_MAPY = Path(__file__).with_name("mapa.json")
 TLO = (0, 0, 0)  # czarny, bo projektor nie świeci wtedy na ścianę
 KOLOR_PLATFORM = (235, 235, 235)
 KOLOR_EDYTORA = (255, 200, 40)
-# lewo, prawo, skok, kucanie, cios
-KLAWISZE = [
-    (pygame.K_a, pygame.K_d, pygame.K_w, pygame.K_s, pygame.K_c),
-    (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP, pygame.K_DOWN, pygame.K_COMMA),
-]
+
 PRZYCISK_SKOKU, PRZYCISK_CIOSU, PRZYCISK_MENU = 0, 2, 7
 # Pady PlayStation i Switch zgłaszają krzyżak jako zwykłe przyciski, a Start ma inny numer
 # (7 to u nich wciśnięcie lewej gałki).
@@ -182,8 +178,7 @@ class Gra:
         self.zmiana_padow()
 
     def zmiana_padow(self):
-        self.menu.liczba_padow = len(self.pady) - self.pady.count(None)
-        self.menu.podswietlenia.clear()
+        self.menu.ustaw_pady({i for i, pad in enumerate(self.pady) if pad})
         if self.mecz_trwa:
             self.przydziel_klawiature()
 
@@ -192,12 +187,16 @@ class Gra:
         self.pady = [
             None if p and p.get_instance_id() == z.instance_id else p for p in self.pady
         ]
-        if not self.mecz_trwa:
+        # Na ekranie wyboru też nikt nie zmienia miejsca: pole zostaje przy padzie.
+        if not (self.mecz_trwa or self.wybiera_postacie()):
             self.zsun_pady()
         self.zmiana_padow()
 
     def zsun_pady(self):
         self.pady = [p for p in self.pady if p]
+
+    def wybiera_postacie(self):
+        return self.w_menu and self.menu.ekran == "postacie"
 
     def bez_sterowania(self):
         """Numery (od 1) graczy, którymi w tej chwili nie ma czym sterować."""
@@ -211,6 +210,7 @@ class Gra:
         self.w_menu = True
         self.edycja = self.mecz_trwa = False
         self.zsun_pady()
+        self.menu.ustaw_pady({i for i, pad in enumerate(self.pady) if pad})
         self.menu.pokaz(ekran, wybrany)
         self.dzwieki.start_muzyki()
 
@@ -311,6 +311,9 @@ class Gra:
             pygame.display.toggle_fullscreen()
         elif self.w_menu:
             self.wykonaj(self.menu.obsluz(self.zdarzenie_dla_menu(z)))
+            if self.w_menu and None in self.pady and not self.wybiera_postacie():
+                self.zsun_pady()
+                self.zmiana_padow()
         elif z.type == pygame.QUIT:
             self.dziala = False
         elif z.type == pygame.KEYDOWN:
@@ -364,35 +367,17 @@ class Gra:
         pad = self.pad_zdarzenia(z)
         return PRZYCISK_MENU_BEZ_KRZYZAKA if pad and krzyzak_z_przyciskow(pad) else PRZYCISK_MENU
 
-    def pokaz_kto_to(self, z):
-        """Na ekranie sterowania odezwanie się kontrolera podświetla jego gracza."""
-        if z.type == pygame.JOYBUTTONDOWN:
-            if z.button in (0, 1, self.przycisk_menu(z)):
-                return  # te zaczynają mecz albo cofają
-        elif z.type == pygame.JOYHATMOTION:
-            if z.value == (0, 0):
-                return
-        elif z.type != pygame.JOYAXISMOTION or z.axis > 1 or abs(z.value) < 0.6:
-            return  # dalsze osie to często spusty, które odzywają się same
-        pad = self.pad_zdarzenia(z)
-        if pad:
-            self.menu.podswietl(self.pady.index(pad))
-
     def zdarzenie_dla_menu(self, z):
-        """Krzyżak złożony z przycisków zamienia na zwykły, a Start przed walką na A."""
-        if self.menu.ekran == "sterowanie":
-            self.pokaz_kto_to(z)
-            if z.type == pygame.JOYBUTTONDOWN and z.button == self.przycisk_menu(z):
-                return pygame.Event(
-                    pygame.JOYBUTTONDOWN, button=0, instance_id=z.instance_id)
-        if z.type == pygame.JOYBUTTONDOWN and z.button in PRZYCISKI_KRZYZAKA:
-            pad = self.pad_zdarzenia(z)
-            if pad and krzyzak_z_przyciskow(pad):
-                return pygame.Event(
-                    pygame.JOYHATMOTION, instance_id=z.instance_id, hat=0,
-                    value=PRZYCISKI_KRZYZAKA[z.button],
-                )
-        return z
+        """Krzyżak złożony z przycisków zamienia na zwykły i dopisuje, czyj to pad."""
+        if z.type not in (pygame.JOYBUTTONDOWN, pygame.JOYHATMOTION, pygame.JOYAXISMOTION):
+            return z
+        pad = self.pad_zdarzenia(z)
+        dane = dict(z.dict, gracz=self.pady.index(pad) if pad else -1)
+        if (z.type == pygame.JOYBUTTONDOWN and z.button in PRZYCISKI_KRZYZAKA
+                and pad and krzyzak_z_przyciskow(pad)):
+            dane.update(hat=0, value=PRZYCISKI_KRZYZAKA[z.button])
+            return pygame.Event(pygame.JOYHATMOTION, dane)
+        return pygame.Event(z.type, dane)
 
     def ruch_gracza(self, numer, wcisniete):
         if pad := self.pad_gracza(numer):
@@ -409,7 +394,7 @@ class Gra:
 
     def krok(self):
         if self.w_menu:
-            self.menu.krok()
+            self.wykonaj(self.menu.krok())  # po odliczaniu na ekranie wyboru zaczyna mecz
             return
         self.czas += KROK
         if self.edycja:

@@ -96,16 +96,6 @@ class TestUstawien(Baza):
             odleglosc = sum((x - y) ** 2 for x, y in zip(m.KOLORY[a], m.KOLORY[b])) ** 0.5
             self.assertGreater(odleglosc, 110, f"{a} i {b}")
 
-    def test_kolory_nigdy_sie_nie_powtarzaja(self):
-        u = m.Ustawienia(self.f / "u.json")
-        for _ in range(400):
-            ilu = random.randint(2, 4)
-            gracz, stary = random.randrange(ilu), None
-            stary = u.kolory[gracz]
-            u.zmien_kolor(gracz, random.choice((-1, 1)), ilu)
-            self.assertNotEqual(u.kolory[gracz], stary)
-            self.assertEqual(len(set(u.kolory)), 4)
-
     def test_zapamietane_na_dysku(self):
         self.menu.pokaz("ustawienia")
         self.klawisz(pygame.K_RIGHT, pygame.K_DOWN, pygame.K_LEFT)
@@ -122,7 +112,7 @@ class TestUstawien(Baza):
                 plik.write_text(tresc, encoding="utf-8")
                 u = m.Ustawienia(plik)
                 self.assertEqual((u.do_ilu, u.glosnosc_muzyki), (3, 0.35))
-                self.assertEqual(u.kolory, list(m.KOLORY)[:4])
+                self.assertEqual(sorted(p.kolor for p in u.postacie), sorted(m.KOLORY))
 
     def test_glosnosc_trafia_do_dzwiekow(self):
         self.menu._zmien_glosnosc("glosnosc_muzyki", 1)
@@ -231,9 +221,8 @@ class TestSterowania(Baza):
             ["Graj", "Liczba graczy", "Ustaw platformy", "Mapy", "Ustawienia", "Wyjście"],
         )
         self.assertEqual(self.wybierz("Ustaw platformy"), m.EDYTUJ)
-        self.assertIsNone(self.wybierz("Graj"))  # najpierw ekran sterowania
-        self.assertEqual(self.menu.ekran, "sterowanie")
-        self.assertEqual(self.klawisz(pygame.K_RETURN), m.GRAJ)
+        self.assertIsNone(self.wybierz("Graj"))  # najpierw wybór postaci
+        self.assertEqual(self.menu.ekran, "postacie")
         self.klawisz(pygame.K_ESCAPE)
         self.assertEqual(self.menu.ekran, "start")
         self.assertIsNone(self.klawisz(pygame.K_ESCAPE))
@@ -265,9 +254,9 @@ class TestSterowania(Baza):
             return self.menu.obsluz(pygame.Event(pygame.MOUSEBUTTONDOWN, pos=poz, button=1))
 
         self.assertIsNone(kliknij((5, 5)))
-        self.assertIsNone(kliknij(self.menu._ramka(0).center))
-        self.assertEqual(kliknij(self.menu._ramka(0).center), m.GRAJ)  # "Walcz!"
-        kliknij(self.menu._ramka(1).center)  # "Wróć"
+        self.assertIsNone(kliknij(self.menu._ramka(0).center))  # "Graj"
+        self.assertEqual(self.menu.ekran, "postacie")
+        kliknij(self.menu._ramka(0).center)  # "Wróć"
         self.assertEqual(self.menu.ekran, "start")
         kliknij(self.menu._ramka(4).center)
         ramka = self.menu._ramka(0)
@@ -352,9 +341,15 @@ class TestWGrze(unittest.TestCase):
             self.gra.krok()
 
     def graj(self):
-        """"Graj" w menu i Enter na ekranie sterowania."""
+        """"Graj" w menu, obaj gracze gotowi i odliczanie."""
         self.wybierz("Graj")
-        self.klawisz(pygame.K_RETURN)
+        self.zatwierdz_i_odczekaj()
+
+    def zatwierdz_i_odczekaj(self):
+        self.klawisz(pygame.K_c)
+        self.kroki(60)  # drugiemu można było właśnie zabrać kolor
+        self.klawisz(pygame.K_COMMA)
+        self.kroki(250)
 
     def wygraj_runde(self, numer):
         """Pokonuje przeciwnika i czeka na to, co jest po rundzie."""
@@ -446,8 +441,9 @@ class TestWGrze(unittest.TestCase):
         self.assertEqual(self.gra.menu.mapy.lista(), ["Kubek", "Poprzednia 1"])
 
     def test_kolory_i_nazwy_z_menu(self):
-        self.gra.menu.ustawienia.zmien_kolor(0, 1, 2)
-        self.graj()
+        self.wybierz("Graj")
+        self.klawisz(pygame.K_d)  # gracz 1 zmienia kolor w prawo
+        self.zatwierdz_i_odczekaj()
         nazwa = self.gra.menu.nazwy_graczy()[0]
         self.assertNotEqual(nazwa, "niebieski")
         self.assertEqual(self.gra.gracze[0].kolor, m.KOLORY[nazwa])

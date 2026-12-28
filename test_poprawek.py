@@ -92,8 +92,8 @@ class TestPadow(Baza):
         self.przycisk(gra, 11)
         self.assertEqual((gra.menu.liczba_graczy, gra.menu.wybrany), (2, 0))
         self.przycisk(gra, 0)
-        self.assertEqual(gra.menu.ekran, "sterowanie")
-        self.przycisk(gra, 0)
+        self.assertEqual(gra.menu.ekran, "postacie")
+        gra.zacznij_mecz()
         self.assertFalse(gra.w_menu)
         for nr, ruch, kuca in ((13, -1, False), (14, 1, False), (12, 0, True), (11, 0, False)):
             pad.wcisniete = {nr}

@@ -9,8 +9,14 @@
 - Gdy komuś brakuje sterowania, mecz nie rusza, a trwający czeka z następną rundą.
 """
 
-ZESTAWY = ("WSAD", "Strzałki")  # nazwy zestawów klawiszy, numery jak w gra.KLAWISZE
-OPISY_ZESTAWOW = ("A D, W skok, S, C cios", "góra skok, przecinek cios")
+import pygame
+
+ZESTAWY = ("WSAD", "Strzałki")  # nazwy zestawów klawiszy, numery jak w KLAWISZE
+# lewo, prawo, skok, kucanie, cios
+KLAWISZE = [
+    (pygame.K_a, pygame.K_d, pygame.K_w, pygame.K_s, pygame.K_c),
+    (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP, pygame.K_DOWN, pygame.K_COMMA),
+]
 
 
 def klawiatura(liczba_graczy, z_padem, dotad=None):
