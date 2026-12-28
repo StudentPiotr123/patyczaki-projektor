@@ -77,7 +77,7 @@ Wersja 0.15.0 działa: menu, mecze do kilku wygranych rund, zapisywane mapy, pla
 
 ## Do zrobienia
 
-- Sprawdzić grę z prawdziwym kontrolerem i projektorem (jeszcze nie sprawdzone, także numer przycisku ciosu).
+- Sprawdzić grę z projektorem (jeszcze nie sprawdzone). Autor potwierdził 2026-12-28, że prawdziwy kontroler działa; szczegółów (Start, gra w 3 osoby, odłączenie w walce) nie podał.
 - Do decyzji autora: na zupełnie pustej mapie runda może się nie skończyć, bo po pierwszym trafieniu gracze spadają równie szybko na różnych wysokościach i nie mogą się już dosięgnąć. Pomaga Tab albo Esc.
 - Zagrać w dwie osoby i dopasować siłę, zasięg i tempo ciosów (stałe na górze `swiat.py`).
 - Ocenić na żywo tempo i wygląd animacji (dotąd sprawdzane na pojedynczych klatkach).
