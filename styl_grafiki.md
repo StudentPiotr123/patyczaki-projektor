@@ -6,6 +6,12 @@ Wytyczne autora gry (2026-12-28). Obowiązują przy każdej broni, obecnej i now
 
 **Wzór:** `wzory/styl_broni.png` (tylko na komputerze autora, poza gitem). Pokazuje pistolet, rewolwer, dwa pistolety maszynowe, obrzyna, karabin, karabin z lunetą, minigun i wyrzutnię rakiet. To obrazek ze stocku ze znakiem wodnym: bierzemy z niego styl, ale nie wklejamy go do gry, nie odrysowujemy i nie wysyłamy na GitHuba.
 
+## Decyzje autora (2026-12-28)
+
+- Broń w ręce ma być o ok. jedną trzecią większa niż w 0.13.0. Zasięg trafienia bez zmian.
+- Patyczaki zostają takie jak są, bez grubego konturu.
+- Najpierw obrazek ze wszystkimi broniami do akceptacji autora, dopiero potem animacje i zmiana w grze.
+
 ## Cechy stylu ze wzoru
 
 - Gruby, ciemny kontur wokół całej broni i cieńsze linie wewnątrz, lekko nierówne, jak rysowane ręką.
